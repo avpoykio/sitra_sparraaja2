@@ -47,6 +47,7 @@ export interface DeckSession {
   phase: 'guided' | 'done';
   last_question: string;
   last_validation: unknown | null; // JSONB
+  slide_states?: unknown | null; // JSONB (non-linear navigation)
 }
 
 // ============================================================================

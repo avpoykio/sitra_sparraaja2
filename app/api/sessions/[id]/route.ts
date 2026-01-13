@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionById } from '@/lib/supabase';
-import { requireSessionToken, hashTokenSha256 } from '@/lib/sessionLogic';
-import { parseDeckOrThrow, parseValidationOrThrow } from '@/lib/schemas';
+import { requireSessionToken, hashTokenSha256, ensureSlideStates } from '@/lib/sessionLogic';
+import { parseDeckOrThrow } from '@/lib/schemas';
 
 export const runtime = 'nodejs';
 
@@ -37,37 +37,37 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
     const deck = parseDeckOrThrow(session.deck);
     const currentSlide = deck.slides.find((s) => s.index === session.slide_index);
 
-    // Parse validation if present
-    let lastValidation = null;
-    if (session.last_validation) {
-      try {
-        lastValidation = parseValidationOrThrow(session.last_validation);
-      } catch {
-        // Invalid validation stored, ignore
-        lastValidation = null;
-      }
-    }
+    const slideStates = ensureSlideStates({
+      raw: session.slide_states,
+      legacy_slide_index: session.slide_index,
+      legacy_slide_iter: session.slide_iter,
+      legacy_last_validation: session.last_validation,
+    });
+
+    const currentState = slideStates[String(session.slide_index)];
+    const lastValidation = currentState?.last_validation ?? null;
 
     return NextResponse.json({
       session_id: session.id,
       phase: session.phase,
       slide_index: session.slide_index,
-      slide_iter: session.slide_iter,
+      slide_iter: currentState?.iter ?? session.slide_iter,
       current_slide: currentSlide,
       question: session.last_question,
       last_validation: lastValidation,
+      slide_states: slideStates,
       deck_preview: {
         meta: deck.meta,
         gate_tag: deck.gate_tag,
         slide_titles: deck.slides.map((s) => ({
           index: s.index,
           title: s.title,
-          completed: s.index < session.slide_index,
+          completed: slideStates[String(s.index)]?.completed ?? false,
           current: s.index === session.slide_index,
         })),
       },
-      // Include full deck only if done
-      deck: session.phase === 'done' ? deck : undefined,
+      // Include full deck in guided mode too (enables rendering any slide’s current content)
+      deck,
     });
   } catch (error) {
     console.error('Error getting session:', error);

@@ -14,6 +14,34 @@ export const FIXED_SLIDE_TITLES = [
   'Risks, Open Questions & Ask',
 ] as const;
 
+// Translated slide titles
+export const SLIDE_TITLES_BY_LANGUAGE = {
+  fi: [
+    'Idea ytimessä',
+    'Ongelma & nykytila',
+    'Prosessi (lähtötaso)',
+    'Muutos: Mikä todella muuttuu',
+    'Ratkaisu käsitteenä',
+    'Vaikutusketju',
+    'Karkeat luvut',
+    'Toteutus: 90 päivän suunnitelma',
+    'Skaalaus & uudelleenkäyttö',
+    'Riskit, avoimet kysymykset & pyyntö',
+  ],
+  sv: [
+    'Idén i kärnan',
+    'Problem & nuläge',
+    'Process (baslinjen)',
+    'Förändring: Vad förändras egentligen',
+    'Lösning som koncept',
+    'Påverkanskedja',
+    'Grova siffror',
+    'Leverans: 90-dagars plan',
+    'Skalning & återanvändning',
+    'Risker, öppna frågor & önskemål',
+  ],
+} as const;
+
 // ============================================================================
 // SLIDE-SPECIFIC MINIMUM CHECKLISTS
 // ============================================================================

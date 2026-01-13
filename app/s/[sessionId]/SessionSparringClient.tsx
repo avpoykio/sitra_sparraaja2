@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
-import { type Language, UI_TEXTS, FIXED_SLIDE_TITLES } from '@/lib/constants';
+import { type Language, UI_TEXTS, SLIDE_TITLES_BY_LANGUAGE } from '@/lib/constants';
 import type { Slide, ValidationResult, Deck } from '@/lib/schemas';
 
 interface SlideTitle {
@@ -27,6 +27,7 @@ interface SessionState {
   current_slide: Slide;
   question: string;
   last_validation: ValidationResult | null;
+  slide_states?: unknown;
   deck_preview: {
     meta: {
       title: string;
@@ -114,6 +115,43 @@ const SessionSparringClient = ({
     }
   }, [token, fetchSession]);
 
+  const handleNavigateToSlide = useCallback(
+    async (slideIndex: number) => {
+      if (!token) return;
+      if (!Number.isInteger(slideIndex) || slideIndex < 1 || slideIndex > 10) return;
+
+      setIsLoading(true);
+      setError(null);
+      setLastStatus(null);
+
+      try {
+        const response = await fetch(`/api/sessions/${sessionId}/navigate`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-session-token': token,
+            'x-lang': lang,
+          },
+          body: JSON.stringify({ slide_index: slideIndex }),
+        });
+
+        if (!response.ok) {
+          const data = await response.json();
+          throw new Error(data.error || 'Failed to navigate');
+        }
+
+        const data = await response.json();
+        setSession(data);
+        setAnswer('');
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unknown error');
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [lang, sessionId, token]
+  );
+
   const handleSubmitAnswer = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!token || !answer.trim()) return;
@@ -129,7 +167,7 @@ const SessionSparringClient = ({
           'x-session-token': token,
           'x-lang': lang,
         },
-        body: JSON.stringify({ answer: answer.trim() }),
+        body: JSON.stringify({ answer: answer.trim(), slide_index: session.slide_index }),
       });
 
       if (!response.ok) {
@@ -151,17 +189,18 @@ const SessionSparringClient = ({
               }
             : null
         );
-      } else if (data.status === 'advanced') {
+      } else if (data.status === 'saved') {
         setSession((prev) =>
           prev
             ? {
                 ...prev,
                 slide_index: data.slide_index,
-                slide_iter: 0,
-                current_slide: data.next_slide,
-                question: data.next_question,
+                slide_iter: data.slide_iter ?? 0,
+                current_slide: data.current_slide,
+                question: data.question,
                 last_validation: data.validation,
                 deck_preview: data.deck_preview,
+                deck: prev.deck,
               }
             : null
         );
@@ -345,21 +384,28 @@ const SessionSparringClient = ({
               </h2>
               <nav aria-label="Slides">
                 <ul className="space-y-1">
-                  {FIXED_SLIDE_TITLES.map((title, idx) => {
-                    const slideNum = idx + 1;
-                    const isCompleted = slideNum < session.slide_index;
-                    const isCurrent = slideNum === session.slide_index;
+                  {(session.deck_preview.slide_titles?.length
+                    ? session.deck_preview.slide_titles
+                    : SLIDE_TITLES_BY_LANGUAGE[lang].map((title, idx) => ({ index: idx + 1, title }))
+                  ).map((slide) => {
+                    const slideNum = slide.index;
+                    const isCompleted = Boolean(slide.completed);
+                    const isCurrent = Boolean(slide.current) || slideNum === session.slide_index;
 
                     return (
                       <li key={slideNum}>
-                        <div
-                          className={`flex items-center gap-3 px-3 py-2.5 rounded-button text-small transition-colors ${
+                        <button
+                          type="button"
+                          onClick={() => handleNavigateToSlide(slideNum)}
+                          disabled={isSubmitting}
+                          className={`w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-button text-small transition-colors focus:outline-none focus:ring-2 focus:ring-sitra-black focus:ring-offset-2 focus:ring-offset-sitra-white ${
                             isCurrent
                               ? 'bg-sitra-black text-white'
                               : isCompleted
-                              ? 'bg-sitra-sage text-sitra-gray-700'
-                              : 'text-sitra-gray-400'
-                          }`}
+                              ? 'bg-sitra-sage text-sitra-gray-700 hover:bg-sitra-sage/80'
+                              : 'text-sitra-gray-500 hover:bg-sitra-gray-50'
+                          } ${isSubmitting ? 'opacity-60 cursor-not-allowed' : ''}`}
+                          aria-label={`Go to slide ${slideNum}: ${slide.title}`}
                         >
                           <span
                             className={`w-6 h-6 flex items-center justify-center rounded-full text-caption font-medium ${
@@ -367,13 +413,14 @@ const SessionSparringClient = ({
                                 ? 'bg-white text-sitra-black'
                                 : isCompleted
                                 ? 'bg-sitra-gray-700 text-white'
-                                : 'bg-sitra-gray-200 text-sitra-gray-500'
+                                : 'bg-sitra-gray-200 text-sitra-gray-700'
                             }`}
+                            aria-hidden="true"
                           >
                             {isCompleted ? '✓' : slideNum}
                           </span>
-                          <span className="truncate">{title}</span>
-                        </div>
+                          <span className="truncate">{slide.title}</span>
+                        </button>
                       </li>
                     );
                   })}

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'crypto';
 import type { NextRequest } from 'next/server';
-import type { Deck, Slide } from './schemas';
+import type { Deck, Slide, ValidationResult } from './schemas';
+import { parseValidationOrThrow } from './schemas';
 import { DEFAULT_LANGUAGE, type Language } from './constants';
 
 // ============================================================================
@@ -137,4 +138,97 @@ export const embedLangInContext = (
     return langTag;
   }
   return `${optionalContext}\n${langTag}`;
+};
+
+// ============================================================================
+// SLIDE STATES (non-linear navigation)
+// ============================================================================
+
+export type SlideState = {
+  completed: boolean;
+  iter: number;
+  last_validation: ValidationResult | null;
+};
+
+export type SlideStates = Record<string, SlideState>;
+
+const isObjectRecord = (value: unknown): value is Record<string, unknown> => {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+};
+
+const safeParseValidation = (value: unknown): ValidationResult | null => {
+  if (!value) return null;
+  try {
+    return parseValidationOrThrow(value);
+  } catch {
+    return null;
+  }
+};
+
+const defaultSlideState = (): SlideState => ({
+  completed: false,
+  iter: 0,
+  last_validation: null,
+});
+
+/**
+ * Ensure slide_states exists and is safe to use.
+ * Also bootstraps legacy sessions (where "progress" was inferred via slide_index/slide_iter/last_validation).
+ */
+export const ensureSlideStates = (args: {
+  raw: unknown;
+  legacy_slide_index: number;
+  legacy_slide_iter?: number;
+  legacy_last_validation?: unknown | null;
+}): SlideStates => {
+  const { raw, legacy_slide_index, legacy_slide_iter, legacy_last_validation } = args;
+
+  const initial: SlideStates = {};
+  for (let i = 1; i <= 10; i += 1) {
+    initial[String(i)] = defaultSlideState();
+  }
+
+  // Check if slide_states is truly empty (legacy session)
+  const isLegacySession = !isObjectRecord(raw) || Object.keys(raw).length === 0;
+
+  // Apply explicit stored state first (if any)
+  if (isObjectRecord(raw)) {
+    for (let i = 1; i <= 10; i += 1) {
+      const key = String(i);
+      const rawState = raw[key];
+      if (!isObjectRecord(rawState)) continue;
+
+      const completed = typeof rawState.completed === 'boolean' ? rawState.completed : initial[key].completed;
+      const iter = typeof rawState.iter === 'number' && Number.isFinite(rawState.iter) ? rawState.iter : initial[key].iter;
+      const last_validation = safeParseValidation(rawState.last_validation);
+
+      initial[key] = {
+        completed,
+        iter: Math.max(0, Math.floor(iter)),
+        last_validation,
+      };
+    }
+  }
+
+  // Legacy bootstrap: ONLY run if this is a truly legacy session (slide_states was empty)
+  if (isLegacySession) {
+    for (let i = 1; i <= 10; i += 1) {
+      const key = String(i);
+      if (i < legacy_slide_index) {
+        initial[key].completed = true;
+      }
+    }
+
+    // Legacy current slide iter/validation
+    const legacyKey = String(legacy_slide_index);
+    if (legacy_slide_iter !== undefined && Number.isFinite(legacy_slide_iter)) {
+      initial[legacyKey].iter = Math.max(0, Math.floor(legacy_slide_iter));
+    }
+
+    if (legacy_last_validation) {
+      initial[legacyKey].last_validation = safeParseValidation(legacy_last_validation);
+    }
+  }
+
+  return initial;
 };

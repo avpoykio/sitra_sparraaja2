@@ -18,6 +18,9 @@ CREATE TABLE IF NOT EXISTS public.deck_sessions (
   -- The full deck JSON (strict schema validated by server)
   deck jsonb NOT NULL,
 
+  -- Non-linear navigation state (per-slide completion + iter + validation)
+  slide_states jsonb NOT NULL DEFAULT '{}'::jsonb,
+
   -- State machine
   slide_index int NOT NULL DEFAULT 1 CHECK (slide_index >= 1 AND slide_index <= 10),
   slide_iter int NOT NULL DEFAULT 0,

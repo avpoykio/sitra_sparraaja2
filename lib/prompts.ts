@@ -1,4 +1,4 @@
-import { FIXED_SLIDE_TITLES, SLIDE_MINIMUM_CHECKLISTS, type Language } from './constants';
+import { FIXED_SLIDE_TITLES, SLIDE_MINIMUM_CHECKLISTS, SLIDE_TITLES_BY_LANGUAGE, type Language } from './constants';
 import { MISSING_CODES, type Deck, type ValidationResult } from './schemas';
 
 // ============================================================================
@@ -20,7 +20,8 @@ export const buildSkeletonDeckPrompt = (
   optionalContext: string | null,
   lang: Language
 ): string => {
-  const slideTitlesFormatted = FIXED_SLIDE_TITLES.map((t, i) => `${i + 1}. ${t}`).join('\n');
+  const slideTitles = SLIDE_TITLES_BY_LANGUAGE[lang];
+  const slideTitlesFormatted = slideTitles.map((t, i) => `${i + 1}. ${t}`).join('\n');
 
   return `You are an expert pitch deck coach. ${LANG_INSTRUCTIONS[lang]}
 
@@ -76,8 +77,8 @@ export const buildAskQuestionPrompt = (
   const checklistFormatted = checklist.map((c, i) => `  ${i + 1}. ${c}`).join('\n');
 
   const askInstructions = lang === 'fi'
-    ? 'Kirjoita omin sanoin (3–8 riviä). Älä anna vaihtoehtoja – käyttäjän tulee vastata vapaasti.'
-    : 'Skriv med egna ord (3–8 rader). Ge inga alternativ – användaren ska svara fritt.';
+    ? 'Kirjoita omin sanoin (3–8 riviä).'
+    : 'Skriv med egna ord (3–8 rader).';
 
   return `You are a pitch deck sparring coach. ${LANG_INSTRUCTIONS[lang]}
 
