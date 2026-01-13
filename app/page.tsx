@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { type Language, LANGUAGES, UI_TEXTS } from '@/lib/constants';
 
+export const dynamic = 'force-static';
+
 const HomePage = () => {
   const router = useRouter();
   const [lang, setLang] = useState<Language>('fi');
