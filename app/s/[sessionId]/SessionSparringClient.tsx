@@ -154,7 +154,7 @@ const SessionSparringClient = ({
 
   const handleSubmitAnswer = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!token || !answer.trim()) return;
+    if (!token || !answer.trim() || !session) return;
 
     setIsSubmitting(true);
     setError(null);
@@ -386,7 +386,7 @@ const SessionSparringClient = ({
                 <ul className="space-y-1">
                   {(session.deck_preview.slide_titles?.length
                     ? session.deck_preview.slide_titles
-                    : SLIDE_TITLES_BY_LANGUAGE[lang].map((title, idx) => ({ index: idx + 1, title }))
+                    : SLIDE_TITLES_BY_LANGUAGE[lang].map((title, idx) => ({ index: idx + 1, title, completed: false, current: false }))
                   ).map((slide) => {
                     const slideNum = slide.index;
                     const isCompleted = Boolean(slide.completed);
