@@ -105,6 +105,21 @@ body {
 .stagger-4 { animation-delay: 0.2s; }
 .stagger-5 { animation-delay: 0.25s; }
 
+/* Smooth content transitions */
+.content-transition {
+  transition: opacity 0.2s ease-in-out, transform 0.2s ease-in-out;
+}
+
+.content-entering {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+.content-entered {
+  opacity: 1;
+  transform: translateY(0);
+}
+
 /* Component utility classes */
 @layer components {
   /* Card pattern */

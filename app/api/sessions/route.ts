@@ -47,8 +47,20 @@ export async function POST(req: NextRequest) {
     // Validate the deck
     const validatedDeck = parseDeckOrThrow(skeletonDeck);
 
-    // LLM Call #2: Ask first question for slide 1
-    const firstQuestion = await askQuestionForSlide(validatedDeck, 1, lang);
+    // LLM Call #2: Pre-generate ALL questions in parallel for instant navigation
+    console.log('Pre-generating questions for all 10 slides...');
+    const questionPromises = Array.from({ length: 10 }, (_, i) =>
+      askQuestionForSlide(validatedDeck, i + 1, lang)
+    );
+    const allQuestions = await Promise.all(questionPromises);
+
+    // Build questions map: { "1": "question for slide 1", "2": "...", ... }
+    const questionsMap: Record<string, string> = {};
+    allQuestions.forEach((question, index) => {
+      questionsMap[String(index + 1)] = question;
+    });
+
+    const firstQuestion = questionsMap['1'];
 
     // Generate access token
     const token = generateToken();
@@ -61,6 +73,7 @@ export async function POST(req: NextRequest) {
       idea_raw: body.idea_raw,
       optional_context: body.optional_context || null,
       deck: validatedDeck,
+      questions: questionsMap,
       slide_index: 1,
       slide_iter: 0,
       max_slide_iter: 4,

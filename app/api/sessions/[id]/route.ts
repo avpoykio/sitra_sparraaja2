@@ -47,6 +47,9 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
     const currentState = slideStates[String(session.slide_index)];
     const lastValidation = currentState?.last_validation ?? null;
 
+    // Check if lead has been captured (for PDF download gating)
+    const leadCaptured = Boolean(session.contact_captured_at);
+
     return NextResponse.json({
       session_id: session.id,
       phase: session.phase,
@@ -66,8 +69,10 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
           current: s.index === session.slide_index,
         })),
       },
-      // Include full deck in guided mode too (enables rendering any slide’s current content)
+      // Include full deck in guided mode too (enables rendering any slide's current content)
       deck,
+      // Lead capture status for PDF download gating
+      lead_captured: leadCaptured,
     });
   } catch (error) {
     console.error('Error getting session:', error);

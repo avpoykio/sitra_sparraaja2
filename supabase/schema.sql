@@ -18,6 +18,9 @@ CREATE TABLE IF NOT EXISTS public.deck_sessions (
   -- The full deck JSON (strict schema validated by server)
   deck jsonb NOT NULL,
 
+  -- Pre-generated questions for all slides (cached for instant navigation)
+  questions jsonb NOT NULL DEFAULT '{}'::jsonb,
+
   -- Non-linear navigation state (per-slide completion + iter + validation)
   slide_states jsonb NOT NULL DEFAULT '{}'::jsonb,
 

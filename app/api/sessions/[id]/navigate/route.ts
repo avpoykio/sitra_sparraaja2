@@ -1,12 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionById, updateSession } from '@/lib/supabase';
-import { askQuestionForSlide } from '@/lib/openai';
 import { parseDeckOrThrow } from '@/lib/schemas';
 import {
   requireSessionToken,
   hashTokenSha256,
-  getLang,
-  getLangFromDeck,
   ensureSlideStates,
 } from '@/lib/sessionLogic';
 
@@ -58,11 +55,6 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
     // Parse deck
     const deck = parseDeckOrThrow(session.deck);
 
-    // Get language (from request or deck context)
-    const reqLang = getLang(req);
-    const deckLang = getLangFromDeck(deck);
-    const lang = reqLang || deckLang;
-
     // Ensure slide states exist (backward compatible)
     const slideStates = ensureSlideStates({
       raw: session.slide_states,
@@ -74,8 +66,18 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
     const stateForTarget = slideStates[String(targetSlideIndex)];
     const lastValidationForTarget = stateForTarget?.last_validation ?? null;
 
-    // Ask question for the target slide
-    const question = await askQuestionForSlide(deck, targetSlideIndex, lang);
+    // Get cached question from pre-generated questions
+    const questions = session.questions as Record<string, string> | null;
+    const question = questions?.[String(targetSlideIndex)] ?? '';
+
+    // If question is missing (shouldn't happen with new sessions), return error
+    if (!question) {
+      console.warn(`Missing cached question for slide ${targetSlideIndex}`);
+      return NextResponse.json(
+        { error: 'Question not found for this slide. Please refresh the session.' },
+        { status: 500 }
+      );
+    }
 
     await updateSession(id, {
       slide_index: targetSlideIndex,

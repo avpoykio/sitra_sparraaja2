@@ -13,6 +13,18 @@ import { parseDeckOrThrow, type Deck } from '@/lib/schemas';
 
 export const runtime = 'nodejs';
 
+type ProcessStep = {
+  name: 'validate' | 'update' | 'ask' | 'save';
+  ms: number;
+  status: 'ok' | 'skipped';
+};
+
+type ProcessPayload = {
+  steps: ProcessStep[];
+  rationale: string;
+  diff: { before: unknown; after: unknown } | null;
+};
+
 interface RouteParams {
   params: Promise<{ id: string }>;
 }
@@ -21,6 +33,55 @@ interface AnswerBody {
   answer: string;
   slide_index?: number;
 }
+
+const nowMs = (): number => Date.now();
+
+const buildRationale = (args: {
+  lang: 'fi' | 'sv';
+  forced: boolean;
+  passesMinimum: boolean;
+  missing: string[];
+  beforeConfidence?: string;
+  afterConfidence?: string;
+}): string => {
+  const { lang, forced, passesMinimum, missing, beforeConfidence, afterConfidence } = args;
+
+  const missingPart =
+    missing.length > 0
+      ? lang === 'fi'
+        ? `Puuttui vielä: ${missing.join(', ')}.`
+        : `Saknas fortfarande: ${missing.join(', ')}.`
+      : lang === 'fi'
+      ? 'Minimikriteerit täyttyivät.'
+      : 'Minimikraven uppfylldes.';
+
+  const forcedPart = forced
+    ? lang === 'fi'
+      ? 'Päivitys tehtiin silti (maksimiyritykset täyttyivät), ja puutteet on hyvä täydentää myöhemmin.'
+      : 'Uppdateringen gjordes ändå (max antal försök uppnåddes), och det som saknas bör kompletteras senare.'
+    : '';
+
+  const confidencePart =
+    beforeConfidence && afterConfidence && beforeConfidence !== afterConfidence
+      ? lang === 'fi'
+        ? `Mittarin varmuus muuttui: ${beforeConfidence} → ${afterConfidence}.`
+        : `Säkerheten för mätaren ändrades: ${beforeConfidence} → ${afterConfidence}.`
+      : afterConfidence
+      ? lang === 'fi'
+        ? `Mittarin varmuus: ${afterConfidence}.`
+        : `Säkerhet för mätaren: ${afterConfidence}.`
+      : '';
+
+  if (!passesMinimum && !forced) {
+    return lang === 'fi'
+      ? `Tarkistin vastauksesi minimikriteerejä vasten. ${missingPart}`
+      : `Jag kontrollerade ditt svar mot minimikraven. ${missingPart}`;
+  }
+
+  return lang === 'fi'
+    ? `Tarkistin vastauksesi minimikriteerejä vasten. ${missingPart} Päivitin dian ydinviestin, bulletit ja mittarin vastaamaan syötettäsi. ${confidencePart} ${forcedPart}`.trim()
+    : `Jag kontrollerade ditt svar mot minimikraven. ${missingPart} Jag uppdaterade kärnmeningen, punkterna och mätaren för att matcha din input. ${confidencePart} ${forcedPart}`.trim();
+};
 
 export async function POST(req: NextRequest, { params }: RouteParams) {
   try {
@@ -91,7 +152,9 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
     const currentState = slideStates[stateKey] ?? { completed: false, iter: 0, last_validation: null };
 
     // LLM Call #3: Validate the answer
+    const validateStart = nowMs();
     const validation = await validateAnswer(deck, targetSlideIndex, answer, lang);
+    const validateMs = nowMs() - validateStart;
 
     // STATE MACHINE LOGIC
     if (!validation.passes_minimum && currentState.iter < session.max_slide_iter) {
@@ -104,14 +167,32 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         last_validation: validation,
       };
 
+      const saveStart = nowMs();
       await updateSession(id, {
         slide_index: targetSlideIndex,
         slide_iter: newIter,
         last_validation: validation,
         slide_states: slideStates,
       });
+      const saveMs = nowMs() - saveStart;
 
       const currentSlide = deck.slides.find((s) => s.index === targetSlideIndex);
+
+      const process: ProcessPayload = {
+        steps: [
+          { name: 'validate', ms: validateMs, status: 'ok' },
+          { name: 'update', ms: 0, status: 'skipped' },
+          { name: 'ask', ms: 0, status: 'skipped' },
+          { name: 'save', ms: saveMs, status: 'ok' },
+        ],
+        rationale: buildRationale({
+          lang,
+          forced: false,
+          passesMinimum: false,
+          missing: validation.missing,
+        }),
+        diff: null,
+      };
 
       return NextResponse.json({
         status: 'revise',
@@ -120,6 +201,7 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         question: session.last_question,
         slide_iter: newIter,
         max_slide_iter: session.max_slide_iter,
+        process,
       });
     }
 
@@ -127,6 +209,8 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
     const forced = !validation.passes_minimum && currentState.iter >= session.max_slide_iter;
 
     // LLM Call #4: Update the slide
+    const beforeSlide = deck.slides.find((s) => s.index === targetSlideIndex) ?? null;
+    const updateStart = nowMs();
     const updatedDeckFromLLM = await updateOneSlide(
       deck,
       targetSlideIndex,
@@ -135,10 +219,14 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       forced,
       lang
     );
+    const updateMs = nowMs() - updateStart;
 
     // Merge ONLY the updated slide to prevent drift
     const mergedDeck: Deck = mergeUpdatedSlide(deck, updatedDeckFromLLM, targetSlideIndex);
     const updatedSlide = mergedDeck.slides.find((s) => s.index === targetSlideIndex);
+    if (!updatedSlide) {
+      throw new Error(`Updated slide ${targetSlideIndex} not found after merge`);
+    }
 
     // Mark this slide completed and reset its iter
     slideStates[stateKey] = {
@@ -154,8 +242,11 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
     const nextPhase: 'guided' | 'done' = allCompleted ? 'done' : 'guided';
 
     // Keep user on the same slide after saving; refresh question for this slide
+    const askStart = nowMs();
     const nextQuestion = await askQuestionForSlide(mergedDeck, targetSlideIndex, lang);
+    const askMs = nowMs() - askStart;
 
+    const saveStart = nowMs();
     await updateSession(id, {
       deck: mergedDeck,
       slide_index: targetSlideIndex,
@@ -165,6 +256,25 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       last_validation: validation,
       slide_states: slideStates,
     });
+    const saveMs = nowMs() - saveStart;
+
+    const process: ProcessPayload = {
+      steps: [
+        { name: 'validate', ms: validateMs, status: 'ok' },
+        { name: 'update', ms: updateMs, status: 'ok' },
+        { name: 'ask', ms: askMs, status: 'ok' },
+        { name: 'save', ms: saveMs, status: 'ok' },
+      ],
+      rationale: buildRationale({
+        lang,
+        forced,
+        passesMinimum: validation.passes_minimum,
+        missing: validation.missing,
+        beforeConfidence: beforeSlide?.metric?.confidence,
+        afterConfidence: updatedSlide.metric.confidence,
+      }),
+      diff: beforeSlide ? { before: beforeSlide, after: updatedSlide } : { before: null, after: updatedSlide },
+    };
 
     return NextResponse.json({
       status: nextPhase === 'done' ? 'done' : 'saved',
@@ -187,6 +297,7 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         })),
       },
       deck: nextPhase === 'done' ? mergedDeck : undefined,
+      process,
     });
   } catch (error) {
     console.error('Error processing answer:', error);

@@ -41,6 +41,7 @@ export interface DeckSession {
   idea_raw: string;
   optional_context: string | null;
   deck: unknown; // JSONB, validated separately
+  questions: unknown; // JSONB: { "1": "question for slide 1", "2": "...", ... }
   slide_index: number;
   slide_iter: number;
   max_slide_iter: number;
@@ -48,6 +49,12 @@ export interface DeckSession {
   last_question: string;
   last_validation: unknown | null; // JSONB
   slide_states?: unknown | null; // JSONB (non-linear navigation)
+  // Lead capture fields (required for PDF download)
+  contact_name?: string | null;
+  contact_email?: string | null;
+  contact_phone?: string | null;
+  contact_organisation?: string | null;
+  contact_captured_at?: string | null;
 }
 
 // ============================================================================
@@ -60,6 +67,7 @@ export const createSession = async (data: {
   idea_raw: string;
   optional_context: string | null;
   deck: unknown;
+  questions: unknown;
   slide_index: number;
   slide_iter: number;
   max_slide_iter: number;
