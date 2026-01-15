@@ -16,6 +16,8 @@ import {
   buildAskQuestionPrompt,
   buildValidateAnswerPrompt,
   buildUpdateSlidePrompt,
+  buildFollowupQuestionPrompt,
+  buildBenchmarkAnswerPrompt,
 } from './prompts';
 
 // ============================================================================
@@ -249,6 +251,48 @@ export const askQuestionForSlide = async (
   questionCache.set(cacheKey, question);
 
   return question;
+};
+
+// ============================================================================
+// LLM CALL #2c: ASK FOLLOW-UP QUESTION (for revise flow - focused on missing)
+// ============================================================================
+
+/**
+ * Generates a focused follow-up question that only asks about missing items.
+ * Used in the revise flow to avoid contradictory or repetitive questions.
+ */
+export const askFollowupQuestion = async (
+  deck: Deck,
+  slideIndex: number,
+  answer: string,
+  missingCodes: string[],
+  lang: Language
+): Promise<string> => {
+  // If no missing codes, fall back to regular question
+  if (!missingCodes || missingCodes.length === 0) {
+    return askQuestionForSlide(deck, slideIndex, lang);
+  }
+
+  const openai = getOpenAI();
+  const prompt = buildFollowupQuestionPrompt(deck, slideIndex, answer, missingCodes, lang);
+
+  const response = await openai.responses.create({
+    model: MODEL_FAST,
+    input: [
+      {
+        role: 'system',
+        content: 'You are a pitch deck sparring coach. Output only the follow-up question text.',
+      },
+      {
+        role: 'user',
+        content: prompt,
+      },
+    ],
+    store: false,
+  });
+
+  const outputText = response.output_text;
+  return outputText.trim();
 };
 
 // ============================================================================
@@ -519,4 +563,39 @@ export const updateOneSlide = async (
     ...deck,
     slides: mergedSlides,
   };
+};
+
+// ============================================================================
+// LLM CALL #5: GENERATE BENCHMARK ANSWER (for dev "Fill with AI" button)
+// ============================================================================
+
+/**
+ * Generates an optimal benchmark answer for a slide.
+ * Used by the "Fill with AI" dev button to auto-fill the answer textarea.
+ */
+export const generateBenchmarkAnswer = async (
+  deck: Deck,
+  slideIndex: number,
+  lang: Language
+): Promise<string> => {
+  const openai = getOpenAI();
+  const prompt = buildBenchmarkAnswerPrompt(deck, slideIndex, lang);
+
+  const response = await openai.responses.create({
+    model: MODEL_FULL,
+    input: [
+      {
+        role: 'system',
+        content: 'You are an expert pitch deck coach. Output only the benchmark answer text.',
+      },
+      {
+        role: 'user',
+        content: prompt,
+      },
+    ],
+    store: false,
+  });
+
+  const outputText = response.output_text;
+  return outputText.trim();
 };

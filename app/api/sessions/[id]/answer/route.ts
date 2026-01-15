@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionById, updateSession, type SlideInputs } from '@/lib/supabase';
-import { validateAnswer, updateOneSlide, askQuestionForSlide, prefetchQuestionForSlide } from '@/lib/openai';
+import { validateAnswer, updateOneSlide, askQuestionForSlide, askFollowupQuestion, prefetchQuestionForSlide, getPrefetchedQuestionOrFetch } from '@/lib/openai';
 import {
   requireSessionToken,
   hashTokenSha256,
@@ -172,8 +172,19 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
 
     // STATE MACHINE LOGIC
     if (!validation.passes_minimum && currentState.iter < session.max_slide_iter) {
-      // REVISE: increment iter, store validation, keep same question
+      // REVISE: increment iter, generate focused follow-up question
       const newIter = currentState.iter + 1;
+
+      // Generate a focused follow-up question that only asks about missing items
+      const askStart = nowMs();
+      const followupQuestion = await askFollowupQuestion(
+        deck,
+        targetSlideIndex,
+        answer,
+        validation.missing,
+        lang
+      );
+      const askMs = nowMs() - askStart;
 
       slideStates[stateKey] = {
         completed: currentState.completed,
@@ -186,6 +197,7 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         slide_index: targetSlideIndex,
         slide_iter: newIter,
         last_validation: validation,
+        last_question: followupQuestion, // Store the new follow-up question
         slide_states: slideStates,
         slide_inputs: updatedSlideInputs,
       });
@@ -197,7 +209,7 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         steps: [
           { name: 'validate', ms: validateMs, status: 'ok' },
           { name: 'update', ms: 0, status: 'skipped' },
-          { name: 'ask', ms: 0, status: 'skipped' },
+          { name: 'ask', ms: askMs, status: 'ok' },
           { name: 'save', ms: saveMs, status: 'ok' },
         ],
         rationale: buildRationale({
@@ -213,7 +225,7 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         status: 'revise',
         validation,
         current_slide: currentSlide,
-        question: session.last_question,
+        question: followupQuestion, // Return the new focused question
         slide_iter: newIter,
         max_slide_iter: session.max_slide_iter,
         process,
@@ -251,34 +263,59 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       last_validation: validation,
     };
 
+    // Determine all completed status
     const allCompleted = Object.keys(slideStates).length >= 10
       ? Object.values(slideStates).every((s) => s.completed === true)
       : false;
 
     const nextPhase: 'guided' | 'done' = allCompleted ? 'done' : 'guided';
 
-    // Keep user on the same slide after saving; refresh question for this slide
+    // ADVANCE: determine next slide index
+    // Priority: next sequential slide if < 10, otherwise find first incomplete
+    let nextSlideIndex: number;
+    if (allCompleted) {
+      // All done - stay on current for the done response
+      nextSlideIndex = targetSlideIndex;
+    } else if (targetSlideIndex < 10) {
+      // Move to next slide
+      nextSlideIndex = targetSlideIndex + 1;
+    } else {
+      // We're on slide 10, find first incomplete slide
+      const firstIncomplete = Object.entries(slideStates).find(
+        ([, state]) => !state.completed
+      );
+      nextSlideIndex = firstIncomplete ? parseInt(firstIncomplete[0], 10) : 1;
+    }
+
+    // Get question for the next slide (use prefetch if available)
     const askStart = nowMs();
-    const nextQuestion = await askQuestionForSlide(mergedDeck, targetSlideIndex, lang);
+    const nextQuestion = allCompleted
+      ? '' // No question needed when done
+      : await getPrefetchedQuestionOrFetch(id, mergedDeck, nextSlideIndex, lang);
     const askMs = nowMs() - askStart;
 
-    // Pre-fetch questions for adjacent slides in the background (fire-and-forget)
-    // This speeds up navigation to next/previous slides
-    if (targetSlideIndex < 10) {
-      prefetchQuestionForSlide(id, mergedDeck, targetSlideIndex + 1, lang);
+    // Pre-fetch questions for adjacent slides of the NEXT slide (fire-and-forget)
+    if (!allCompleted) {
+      if (nextSlideIndex < 10) {
+        prefetchQuestionForSlide(id, mergedDeck, nextSlideIndex + 1, lang);
+      }
+      if (nextSlideIndex > 1) {
+        prefetchQuestionForSlide(id, mergedDeck, nextSlideIndex - 1, lang);
+      }
     }
-    if (targetSlideIndex > 1) {
-      prefetchQuestionForSlide(id, mergedDeck, targetSlideIndex - 1, lang);
-    }
+
+    // Get next slide's current state for validation info
+    const nextSlideState = slideStates[String(nextSlideIndex)] ?? { completed: false, iter: 0, last_validation: null };
+    const nextSlide = mergedDeck.slides.find((s) => s.index === nextSlideIndex);
 
     const saveStart = nowMs();
     await updateSession(id, {
       deck: mergedDeck,
-      slide_index: targetSlideIndex,
-      slide_iter: 0,
+      slide_index: nextSlideIndex,
+      slide_iter: nextSlideState.iter,
       phase: nextPhase,
       last_question: nextQuestion,
-      last_validation: validation,
+      last_validation: nextSlideState.last_validation,
       slide_states: slideStates,
       slide_inputs: updatedSlideInputs,
     });
@@ -288,7 +325,7 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       steps: [
         { name: 'validate', ms: validateMs, status: 'ok' },
         { name: 'update', ms: updateMs, status: 'ok' },
-        { name: 'ask', ms: askMs, status: 'ok' },
+        { name: 'ask', ms: askMs, status: allCompleted ? 'skipped' : 'ok' },
         { name: 'save', ms: saveMs, status: 'ok' },
       ],
       rationale: buildRationale({
@@ -302,15 +339,21 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       diff: beforeSlide ? { before: beforeSlide, after: updatedSlide } : { before: null, after: updatedSlide },
     };
 
+    // Return 'advanced' when moving to next slide, 'done' when all complete
+    const responseStatus = nextPhase === 'done' ? 'done' : 'advanced';
+
     return NextResponse.json({
-      status: nextPhase === 'done' ? 'done' : 'saved',
+      status: responseStatus,
       validation,
       forced,
-      slide_index: targetSlideIndex,
+      // The slide we just completed
+      completed_slide_index: targetSlideIndex,
       updated_slide: updatedSlide,
-      current_slide: updatedSlide,
+      // The new current slide (next slide)
+      slide_index: nextSlideIndex,
+      current_slide: nextSlide,
       question: nextQuestion,
-      slide_iter: 0,
+      slide_iter: nextSlideState.iter,
       slide_states: slideStates,
       deck_preview: {
         meta: mergedDeck.meta,
@@ -319,7 +362,7 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
           index: s.index,
           title: s.title,
           completed: slideStates[String(s.index)]?.completed ?? false,
-          current: s.index === targetSlideIndex,
+          current: s.index === nextSlideIndex,
         })),
       },
       deck: nextPhase === 'done' ? mergedDeck : undefined,

@@ -49,7 +49,6 @@ export const SLIDE_TITLES_BY_LANGUAGE = {
 
 export const SLIDE_MINIMUM_CHECKLISTS: Record<number, string[]> = {
   1: [
-    'Clear X→Y→Z one-liner present',
     'Target group explicitly mentioned',
     'Promise/value proposition stated',
     'Why now / urgency explained',

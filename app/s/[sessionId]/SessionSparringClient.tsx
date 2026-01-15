@@ -28,6 +28,7 @@ import {
   DoneView,
   AISidebarPanel,
 } from './components';
+import type { ValidationResult } from '@/lib/schemas';
 
 // ============================================================================
 // CHECKLIST MAPPINGS
@@ -35,10 +36,9 @@ import {
 
 const CHECKLIST_MAPPINGS: Record<number, ChecklistItem[]> = {
   1: [
-    { label: SLIDE_MINIMUM_CHECKLISTS[1][0], missingCodes: ['PROMISE_MISSING'] },
-    { label: SLIDE_MINIMUM_CHECKLISTS[1][1], missingCodes: ['TARGET_GROUP_MISSING'] },
-    { label: SLIDE_MINIMUM_CHECKLISTS[1][2], missingCodes: ['PROMISE_MISSING'] },
-    { label: SLIDE_MINIMUM_CHECKLISTS[1][3], missingCodes: ['WHY_NOW_MISSING'] },
+    { label: SLIDE_MINIMUM_CHECKLISTS[1][0], missingCodes: ['TARGET_GROUP_MISSING'] },
+    { label: SLIDE_MINIMUM_CHECKLISTS[1][1], missingCodes: ['PROMISE_MISSING'] },
+    { label: SLIDE_MINIMUM_CHECKLISTS[1][2], missingCodes: ['WHY_NOW_MISSING'] },
   ],
   2: [
     { label: SLIDE_MINIMUM_CHECKLISTS[2][0], missingCodes: ['PROBLEM_NOT_CONCRETE'] },
@@ -115,9 +115,11 @@ const SessionSparringClient = ({
   const [session, setSession] = useState<SessionState | null>(null);
   const [answer, setAnswer] = useState('');
   const slideAnswersRef = useRef<Record<number, string>>({});
+  const slideValidationsRef = useRef<Record<number, ValidationResult | null>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [isNavigating, setIsNavigating] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isFillingWithAI, setIsFillingWithAI] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastStatus, setLastStatus] = useState<'revise' | 'advanced' | 'done' | null>(null);
   const [processInfo, setProcessInfo] = useState<ProcessInfo | null>(null);
@@ -129,6 +131,10 @@ const SessionSparringClient = ({
 
   const t = UI_TEXTS[lang];
   const slideAnswersStorageKey = useMemo(() => `session_slide_answers_${sessionId}`, [sessionId]);
+  const slideValidationsStorageKey = useMemo(
+    () => `session_slide_validations_${sessionId}`,
+    [sessionId]
+  );
 
   const persistSlideAnswersToStorage = useCallback(() => {
     try {
@@ -159,6 +165,40 @@ const SessionSparringClient = ({
     }
   }, [slideAnswersStorageKey]);
 
+  const persistSlideValidationsToStorage = useCallback(() => {
+    try {
+      localStorage.setItem(slideValidationsStorageKey, JSON.stringify(slideValidationsRef.current));
+    } catch {
+      // Ignore storage errors (private mode / quota)
+    }
+  }, [slideValidationsStorageKey]);
+
+  const loadSlideValidationsFromStorage = useCallback(() => {
+    try {
+      const raw = localStorage.getItem(slideValidationsStorageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+
+      const next: Record<number, ValidationResult | null> = {};
+      for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+        const numericKey = Number(key);
+        if (!Number.isFinite(numericKey)) continue;
+        // We keep it permissive: either null or an object-shaped validation
+        if (value === null) {
+          next[numericKey] = null;
+          continue;
+        }
+        if (typeof value !== 'object' || value === null || Array.isArray(value)) continue;
+        next[numericKey] = value as ValidationResult;
+      }
+
+      slideValidationsRef.current = next;
+    } catch {
+      // Ignore malformed storage
+    }
+  }, [slideValidationsStorageKey]);
+
   const saveDraftForSlide = useCallback(
     (slideIndex: number, nextDraft: string) => {
       if (!Number.isFinite(slideIndex)) return;
@@ -173,6 +213,22 @@ const SessionSparringClient = ({
 
   const getDraftForSlide = useCallback((slideIndex: number): string => {
     return slideAnswersRef.current[slideIndex] ?? '';
+  }, []);
+
+  const saveValidationForSlide = useCallback(
+    (slideIndex: number, nextValidation: ValidationResult | null) => {
+      if (!Number.isFinite(slideIndex)) return;
+      slideValidationsRef.current = {
+        ...slideValidationsRef.current,
+        [slideIndex]: nextValidation,
+      };
+      persistSlideValidationsToStorage();
+    },
+    [persistSlideValidationsToStorage]
+  );
+
+  const getValidationForSlide = useCallback((slideIndex: number): ValidationResult | null => {
+    return slideValidationsRef.current[slideIndex] ?? null;
   }, []);
 
   // ========================================================================
@@ -196,6 +252,7 @@ const SessionSparringClient = ({
   // Load any persisted drafts (per slide) on mount / session change
   useEffect(() => {
     loadSlideAnswersFromStorage();
+    loadSlideValidationsFromStorage();
   }, [loadSlideAnswersFromStorage]);
 
   // ========================================================================
@@ -227,6 +284,11 @@ const SessionSparringClient = ({
       setLeadCaptured(Boolean(data.lead_captured));
       setProcessInfo(null);
       setError(null);
+
+      // Cache validation for this slide (if any) so it survives navigation
+      if (data?.slide_index && data?.last_validation) {
+        saveValidationForSlide(data.slide_index, data.last_validation);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
     } finally {
@@ -259,6 +321,7 @@ const SessionSparringClient = ({
 
       // Persist current draft before leaving the slide
       saveDraftForSlide(session.slide_index, answer);
+      saveValidationForSlide(session.slide_index, session.last_validation);
 
       setIsNavigating(true);
       setError(null);
@@ -288,8 +351,8 @@ const SessionSparringClient = ({
                 slide_iter: data.slide_iter ?? 0,
                 current_slide: data.current_slide,
                 question: data.question,
-                // Clear validation for new slide
-                last_validation: null,
+                // Restore cached validation for that slide (if any)
+                last_validation: getValidationForSlide(slideIndex),
                 deck_preview: data.deck_preview ?? prev.deck_preview,
               }
             : null
@@ -305,7 +368,18 @@ const SessionSparringClient = ({
         setIsNavigating(false);
       }
     },
-    [answer, fetchSession, lang, saveDraftForSlide, session, sessionId, token]
+    [
+      answer,
+      fetchSession,
+      getDraftForSlide,
+      getValidationForSlide,
+      lang,
+      saveDraftForSlide,
+      saveValidationForSlide,
+      session,
+      sessionId,
+      token,
+    ]
   );
 
   // ========================================================================
@@ -318,6 +392,7 @@ const SessionSparringClient = ({
 
     // Persist current draft before submit (in case of quick navigation / refresh)
     saveDraftForSlide(session.slide_index, answer);
+    saveValidationForSlide(session.slide_index, session.last_validation);
 
     setIsSubmitting(true);
     setError(null);
@@ -343,6 +418,7 @@ const SessionSparringClient = ({
       setProcessInfo(data.process ?? null);
 
       if (data.status === 'revise') {
+        // Revise: stay on same slide, show focused follow-up question
         setSession((prev) =>
           prev
             ? {
@@ -350,10 +426,18 @@ const SessionSparringClient = ({
                 slide_iter: data.slide_iter,
                 last_validation: data.validation,
                 current_slide: data.current_slide,
+                question: data.question, // Update to new focused follow-up question
               }
             : null
         );
-      } else if (data.status === 'saved') {
+        saveValidationForSlide(session.slide_index, data.validation);
+      } else if (data.status === 'advanced' || data.status === 'saved') {
+        // Advanced/Saved: slide completed, move to next slide
+        // 'saved' is kept for backward compatibility
+        // Save the completed slide's validation
+        const completedSlideIndex = data.completed_slide_index ?? session.slide_index;
+        saveValidationForSlide(completedSlideIndex, data.validation);
+
         setSession((prev) =>
           prev
             ? {
@@ -362,14 +446,22 @@ const SessionSparringClient = ({
                 slide_iter: data.slide_iter ?? 0,
                 current_slide: data.current_slide,
                 question: data.question,
-                last_validation: data.validation,
+                last_validation: null, // New slide starts fresh
                 deck_preview: data.deck_preview,
                 deck: prev.deck,
               }
             : null
         );
+        // Load draft for the new slide (if any) or clear input
         setAnswer(getDraftForSlide(data.slide_index));
+        
+        // For backward compat with 'saved', treat it as 'advanced' for UI status
+        if (data.status === 'saved') {
+          setLastStatus('advanced');
+        }
       } else if (data.status === 'done') {
+        // Done: all slides completed
+        saveValidationForSlide(session.slide_index, data.validation);
         setSession((prev) =>
           prev
             ? {
@@ -394,6 +486,45 @@ const SessionSparringClient = ({
     if (!session) return;
     saveDraftForSlide(session.slide_index, nextValue);
   };
+
+  // ========================================================================
+  // FILL WITH AI HANDLER (benchmark answer generation)
+  // ========================================================================
+
+  const handleFillWithAI = useCallback(async () => {
+    if (!token || !session) return;
+
+    setIsFillingWithAI(true);
+    setError(null);
+
+    try {
+      const response = await fetch(`/api/sessions/${sessionId}/benchmark-answer`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-session-token': token,
+          'x-lang': lang,
+        },
+        body: JSON.stringify({ slide_index: session.slide_index }),
+      });
+
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || 'Failed to generate AI answer');
+      }
+
+      const data = await response.json();
+      const aiAnswer = data.answer ?? '';
+
+      // Update the answer state and persist to storage
+      setAnswer(aiAnswer);
+      saveDraftForSlide(session.slide_index, aiAnswer);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unknown error');
+    } finally {
+      setIsFillingWithAI(false);
+    }
+  }, [token, session, sessionId, lang, saveDraftForSlide]);
 
   // ========================================================================
   // OTHER HANDLERS
@@ -586,6 +717,8 @@ const SessionSparringClient = ({
                 isNavigating={isNavigating}
                 error={error}
                 lang={lang}
+                onFillWithAI={handleFillWithAI}
+                isFillingWithAI={isFillingWithAI}
               />
 
               {/* Mobile: AI Sidebar appears below content */}
