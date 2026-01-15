@@ -12,17 +12,25 @@ interface FlipCardProps {
     total: number;
     phase: AnimationPhase;
     target: { x: number; y: number; rotation: number; scale: number; opacity: number };
+    isMobile: boolean;
 }
 
 // --- FlipCard Component ---
-const IMG_WIDTH = 60;
-const IMG_HEIGHT = 85;
+// Responsive image dimensions
+const IMG_WIDTH_DESKTOP = 60;
+const IMG_HEIGHT_DESKTOP = 85;
+const IMG_WIDTH_MOBILE = 45;
+const IMG_HEIGHT_MOBILE = 64;
 
 const FlipCard = ({
     src,
     index,
     target,
+    isMobile,
 }: FlipCardProps) => {
+    const imgWidth = isMobile ? IMG_WIDTH_MOBILE : IMG_WIDTH_DESKTOP;
+    const imgHeight = isMobile ? IMG_HEIGHT_MOBILE : IMG_HEIGHT_DESKTOP;
+    
     return (
         <motion.div
             animate={{
@@ -39,8 +47,8 @@ const FlipCard = ({
             }}
             style={{
                 position: "absolute",
-                width: IMG_WIDTH,
-                height: IMG_HEIGHT,
+                width: imgWidth,
+                height: imgHeight,
                 transformStyle: "preserve-3d",
                 perspective: "1000px",
             }}
@@ -195,6 +203,9 @@ export interface ScrollMorphHeroProps {
     stage5Content?: React.ReactNode;
 }
 
+// Touch scroll sensitivity multiplier for mobile
+const TOUCH_SENSITIVITY = 2.5;
+
 const ScrollMorphHero = ({
     aboveFoldContent,
     stage1Content,
@@ -205,6 +216,14 @@ const ScrollMorphHero = ({
 }: ScrollMorphHeroProps) => {
     const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
     const containerRef = useRef<HTMLDivElement>(null);
+    
+    // Determine if mobile based on container width (use window.innerWidth as fallback for SSR)
+    const isMobile = containerSize.width > 0 
+        ? containerSize.width < 768 
+        : (typeof window !== 'undefined' ? window.innerWidth < 768 : false);
+    
+    // Don't render images until we have container dimensions
+    const isContainerReady = containerSize.width > 0 && containerSize.height > 0;
 
     // --- Container Size ---
     useEffect(() => {
@@ -235,6 +254,11 @@ const ScrollMorphHero = ({
     const scrollRef = useRef(0);
     const snapTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const isSnappingRef = useRef(false);
+    
+    // Momentum scrolling refs
+    const velocityRef = useRef(0);
+    const lastTouchTimeRef = useRef(0);
+    const momentumAnimationRef = useRef<number | null>(null);
 
     // Snap points (as scroll values, not progress)
     // Snap to CENTER of each STATIC zone where form is complete and text visible
@@ -310,26 +334,73 @@ const ScrollMorphHero = ({
         let touchStartY = 0;
         const handleTouchStart = (e: TouchEvent) => {
             touchStartY = e.touches[0].clientY;
-            // Cancel any pending snap
+            lastTouchTimeRef.current = performance.now();
+            velocityRef.current = 0;
+            
+            // Cancel any pending snap or momentum animation
             if (snapTimeoutRef.current) {
                 clearTimeout(snapTimeoutRef.current);
             }
+            if (momentumAnimationRef.current) {
+                cancelAnimationFrame(momentumAnimationRef.current);
+                momentumAnimationRef.current = null;
+            }
             isSnappingRef.current = false;
         };
+        
         const handleTouchMove = (e: TouchEvent) => {
             const touchY = e.touches[0].clientY;
-            const deltaY = touchStartY - touchY;
+            const now = performance.now();
+            const rawDelta = touchStartY - touchY;
+            const deltaY = rawDelta * TOUCH_SENSITIVITY; // Apply sensitivity multiplier
+            const deltaTime = now - lastTouchTimeRef.current;
+            
+            // Calculate velocity (pixels per ms) for momentum
+            if (deltaTime > 0) {
+                velocityRef.current = deltaY / deltaTime;
+            }
+            
+            lastTouchTimeRef.current = now;
             touchStartY = touchY;
 
             const newScroll = Math.min(Math.max(scrollRef.current + deltaY, 0), MAX_SCROLL);
             scrollRef.current = newScroll;
             virtualScroll.set(newScroll);
         };
+        
         const handleTouchEnd = () => {
-            // Snap after touch ends
-            snapTimeoutRef.current = setTimeout(() => {
-                snapToNearest(scrollRef.current);
-            }, 100);
+            // Apply momentum with deceleration
+            const applyMomentum = () => {
+                // Stop momentum if velocity is too low
+                if (Math.abs(velocityRef.current) < 0.1) {
+                    momentumAnimationRef.current = null;
+                    // Snap to nearest after momentum ends
+                    snapTimeoutRef.current = setTimeout(() => {
+                        snapToNearest(scrollRef.current);
+                    }, 50);
+                    return;
+                }
+                
+                const delta = velocityRef.current * 16; // ~16ms per frame
+                const newScroll = Math.min(Math.max(scrollRef.current + delta, 0), MAX_SCROLL);
+                scrollRef.current = newScroll;
+                virtualScroll.set(newScroll);
+                
+                // Deceleration factor (0.92 = smooth slowdown)
+                velocityRef.current *= 0.92;
+                
+                momentumAnimationRef.current = requestAnimationFrame(applyMomentum);
+            };
+            
+            // Only apply momentum if there's significant velocity
+            if (Math.abs(velocityRef.current) > 0.3) {
+                momentumAnimationRef.current = requestAnimationFrame(applyMomentum);
+            } else {
+                // Low velocity - just snap
+                snapTimeoutRef.current = setTimeout(() => {
+                    snapToNearest(scrollRef.current);
+                }, 100);
+            }
         };
 
         container.addEventListener("wheel", handleWheel, { passive: false });
@@ -344,6 +415,9 @@ const ScrollMorphHero = ({
             container.removeEventListener("touchend", handleTouchEnd);
             if (snapTimeoutRef.current) {
                 clearTimeout(snapTimeoutRef.current);
+            }
+            if (momentumAnimationRef.current) {
+                cancelAnimationFrame(momentumAnimationRef.current);
             }
         };
     }, [virtualScroll]);
@@ -471,15 +545,18 @@ const ScrollMorphHero = ({
                 return { x: barX, y: barY, rotation: 90, scale: 0.9 };
             }
             case "circle": {
-                // Larger radius to keep images away from center content
-                const circleRadius = Math.min(minDimension * 0.42, 380);
+                // Mobile: larger radius relative to screen + minimum floor to prevent overlap
+                // Desktop: keep current behavior
+                const circleRadius = isMobile 
+                    ? Math.max(containerSize.width * 0.52, 200)
+                    : Math.min(minDimension * 0.42, 380);
                 const circleAngle = (index / TOTAL_IMAGES) * 360;
                 const circleRad = (circleAngle * Math.PI) / 180;
                 return {
                     x: Math.cos(circleRad) * circleRadius,
                     y: Math.sin(circleRad) * circleRadius,
                     rotation: circleAngle + 90,
-                    scale: 0.9,
+                    scale: isMobile ? 0.85 : 0.9,
                 };
             }
             case "arc": {
@@ -560,9 +637,9 @@ const ScrollMorphHero = ({
                     {stage5Content}
                 </motion.div>
 
-                {/* Main Animation Container */}
+                {/* Main Animation Container - Only render images when container dimensions are ready */}
                 <div className="relative flex items-center justify-center w-full h-full">
-                    {IMAGES.slice(0, TOTAL_IMAGES).map((src, i) => {
+                    {isContainerReady && IMAGES.slice(0, TOTAL_IMAGES).map((src, i) => {
                         // Get positions for current and next phase
                         const fromPos = getPositionForPhase(phaseInfo.fromPhase, i);
                         const toPos = getPositionForPhase(phaseInfo.toPhase, i);
@@ -585,6 +662,7 @@ const ScrollMorphHero = ({
                                 total={TOTAL_IMAGES}
                                 phase={phaseInfo.fromPhase}
                                 target={target}
+                                isMobile={isMobile}
                             />
                         );
                     })}
