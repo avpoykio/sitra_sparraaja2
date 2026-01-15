@@ -14,7 +14,7 @@ interface RouteParams {
 }
 
 interface NavigateBody {
-  slide_index: number;
+  target_slide_index: number;
 }
 
 const isValidSlideIndex = (value: unknown): value is number => {
@@ -34,11 +34,11 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
     }
 
     const body = (await req.json()) as NavigateBody;
-    if (!isValidSlideIndex(body.slide_index)) {
-      return NextResponse.json({ error: 'slide_index must be an integer between 1 and 10' }, { status: 400 });
+    if (!isValidSlideIndex(body.target_slide_index)) {
+      return NextResponse.json({ error: 'target_slide_index must be an integer between 1 and 10' }, { status: 400 });
     }
 
-    const targetSlideIndex = body.slide_index;
+    const targetSlideIndex = body.target_slide_index;
 
     // Get session from database
     const session = await getSessionById(id);

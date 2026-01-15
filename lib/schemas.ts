@@ -132,6 +132,17 @@ export const parseValidationOrThrow = (data: unknown): ValidationResult => {
 };
 
 // ============================================================================
+// HELPER: Parse single slide or throw
+// ============================================================================
+export const parseSlideOrThrow = (data: unknown): Slide => {
+  const result = SlideSchema.safeParse(data);
+  if (!result.success) {
+    throw new Error(`Invalid slide JSON: ${result.error.message}`);
+  }
+  return result.data;
+};
+
+// ============================================================================
 // JSON SCHEMA EXPORTS (for OpenAI structured outputs)
 // Flat schemas without $ref/$defs as required
 // ============================================================================

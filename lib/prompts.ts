@@ -154,7 +154,7 @@ STRICT RULES:
 };
 
 // ============================================================================
-// D) UPDATE ONE SLIDE PROMPT
+// D) UPDATE ONE SLIDE PROMPT (Optimized: returns single slide, not full deck)
 // ============================================================================
 
 export const buildUpdateSlidePrompt = (
@@ -171,12 +171,19 @@ export const buildUpdateSlidePrompt = (
   }
 
   const forcedNote = forced
-    ? `\n\nIMPORTANT: This update is FORCED (max retries exceeded). Set slide.notes to "Needs follow-up: ${validation.missing.join(', ')}" to flag incomplete items.`
+    ? `\n\nIMPORTANT: This update is FORCED (max retries exceeded). Set notes to "Needs follow-up: ${validation.missing.join(', ')}" to flag incomplete items.`
     : '';
+
+  // Minimal context: only deck title, org name, and current slide
+  const minimalContext = {
+    deckTitle: deck.meta.title,
+    organisation: deck.meta.organisation_name,
+    currentSlide: slide,
+  };
 
   return `You are a pitch deck updater. ${LANG_INSTRUCTIONS[lang]}
 
-Update ONLY slide ${slideIndex}: "${slide.title}" based on the user's answer.
+Update slide ${slideIndex}: "${slide.title}" based on the user's answer.
 
 USER'S ANSWER:
 """
@@ -187,17 +194,17 @@ VALIDATION RESULT:
 - Grade: ${validation.grade}
 - Missing: ${validation.missing.join(', ') || 'None'}
 
-CURRENT DECK (for reference):
-${JSON.stringify(deck, null, 2)}
+CONTEXT:
+${JSON.stringify(minimalContext, null, 2)}
 
 UPDATE RULES:
-1. Update ONLY slide ${slideIndex} - keep ALL other slides EXACTLY as they are
-2. For the updated slide:
+1. Return ONLY the updated slide object (not the full deck)
+2. Keep the same index (${slideIndex}) and title ("${slide.title}")
+3. For the updated slide:
    - "core": ONE clear sentence (rewrite based on user's answer)
    - "bullets": 1-3 concrete bullet points from the answer
    - "metric": Update with any numbers/metrics from the answer; keep confidence honest
    - "notes": ${forced ? `"Needs follow-up: ${validation.missing.join(', ')}"` : 'null'}
-3. Keep meta, gate_tag, validation_questions unchanged
 4. All text must be in ${lang === 'fi' ? 'Finnish' : 'Swedish'}
 
 STRICT RULES:
@@ -206,5 +213,5 @@ STRICT RULES:
 - Prefer ranges over single values for uncertain metrics
 - Be honest about confidence levels${forcedNote}
 
-Return the COMPLETE deck JSON with only slide ${slideIndex} updated.`;
+Return ONLY the single updated slide JSON object.`;
 };

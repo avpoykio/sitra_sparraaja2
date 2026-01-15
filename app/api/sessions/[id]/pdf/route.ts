@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSessionById } from '@/lib/supabase';
+import { getSessionById, type SlideInputs } from '@/lib/supabase';
 import { requireSessionToken, hashTokenSha256 } from '@/lib/sessionLogic';
 import { parseDeckOrThrow } from '@/lib/schemas';
 import { generateDeckPdf } from '@/lib/pdf/deckPdf';
@@ -45,8 +45,11 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
     // Parse and validate deck
     const deck = parseDeckOrThrow(session.deck);
 
-    // Generate PDF
-    const pdfBuffer = await generateDeckPdf(deck);
+    // Get slide inputs for narrative paragraphs
+    const slideInputs = (session.slide_inputs as SlideInputs) ?? {};
+
+    // Generate PDF with slide inputs
+    const pdfBuffer = await generateDeckPdf(deck, slideInputs);
 
     // Create filename from deck title (sanitized)
     const sanitizedTitle = deck.meta.title

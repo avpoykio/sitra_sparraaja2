@@ -9,6 +9,8 @@ import {
   renderToBuffer,
 } from '@react-pdf/renderer';
 import type { Deck, Slide } from '@/lib/schemas';
+import type { SlideInputs } from '@/lib/supabase';
+import { KEY_SLIDES_FOR_NARRATIVE } from '@/lib/constants';
 
 // Register fonts (using system fonts for simplicity)
 Font.register({
@@ -192,6 +194,30 @@ const styles = StyleSheet.create({
     fontWeight: 600,
     color: colors.gray700,
   },
+  // Narrative section (user verbatim input for key slides)
+  narrativeSection: {
+    marginBottom: 16,
+    backgroundColor: '#F0F9F0', // light sage
+    padding: 12,
+    borderLeftWidth: 4,
+    borderLeftColor: colors.mint,
+    borderRadius: 4,
+  },
+  narrativeLabel: {
+    fontSize: 9,
+    fontWeight: 600,
+    color: colors.gray500,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+    marginBottom: 6,
+  },
+  narrativeText: {
+    fontSize: 11,
+    fontWeight: 400,
+    color: colors.gray700,
+    lineHeight: 1.6,
+    marginBottom: 4,
+  },
   // Notes section (if present)
   notesSection: {
     marginTop: 16,
@@ -253,8 +279,58 @@ const TitleSlide = ({ deck }: { deck: Deck }) => (
   </Page>
 );
 
+// Format narrative text into paragraphs
+const formatNarrativeText = (text: string): string[] => {
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+
+  const paragraphs = trimmed
+    .split(/\n\s*\n/)
+    .map((p) => p.replace(/\s+/g, ' ').trim())
+    .filter((p) => p.length > 0);
+
+  // If only one paragraph and it's very long, split at sentence boundaries
+  if (paragraphs.length === 1 && paragraphs[0].length > 400) {
+    // Avoid regex lookbehind for broad JS runtime compatibility
+    const sentences =
+      paragraphs[0].match(/[^.!?]+[.!?]+|[^.!?]+$/g)?.map((s) => s.trim()).filter(Boolean) ?? [];
+    const result: string[] = [];
+    let current = '';
+    for (const sentence of sentences) {
+      if (current.length + sentence.length > 250 && current.length > 0) {
+        result.push(current.trim());
+        current = sentence;
+      } else {
+        current += (current ? ' ' : '') + sentence;
+      }
+    }
+    if (current.trim()) {
+      result.push(current.trim());
+    }
+    return result.length > 0 ? result : paragraphs;
+  }
+
+  return paragraphs;
+};
+
 // Content Slide Component
-const ContentSlide = ({ slide, deck }: { slide: Slide; deck: Deck }) => (
+const ContentSlide = ({
+  slide,
+  deck,
+  slideInputs,
+}: {
+  slide: Slide;
+  deck: Deck;
+  slideInputs?: SlideInputs;
+}) => {
+  // Check if this is a key slide for narrative
+  const isKeySlide = KEY_SLIDES_FOR_NARRATIVE.includes(slide.index as typeof KEY_SLIDES_FOR_NARRATIVE[number]);
+  const narrativeEntry = slideInputs?.[String(slide.index)];
+  const narrativeParagraphs = isKeySlide && narrativeEntry?.text
+    ? formatNarrativeText(narrativeEntry.text)
+    : [];
+
+  return (
   <Page size={[SLIDE_WIDTH, SLIDE_HEIGHT]} style={styles.page}>
     {/* Header */}
     <View style={styles.slideHeader}>
@@ -264,6 +340,16 @@ const ContentSlide = ({ slide, deck }: { slide: Slide; deck: Deck }) => (
 
     {/* Content */}
     <View style={styles.slideContent}>
+      {/* Narrative (key slides only) */}
+      {narrativeParagraphs.length > 0 && (
+        <View style={styles.narrativeSection}>
+          <Text style={styles.narrativeLabel}>Description</Text>
+          {narrativeParagraphs.map((para, idx) => (
+            <Text key={idx} style={styles.narrativeText}>{para}</Text>
+          ))}
+        </View>
+      )}
+
       {/* Core sentence */}
       <View style={styles.coreSection}>
         <Text style={styles.coreSectionLabel}>Core</Text>
@@ -321,10 +407,17 @@ const ContentSlide = ({ slide, deck }: { slide: Slide; deck: Deck }) => (
       <Text style={styles.footerGate}>{deck.gate_tag}</Text>
     </View>
   </Page>
-);
+  );
+};
 
 // Main PDF Document
-const DeckPdfDocument = ({ deck }: { deck: Deck }) => (
+const DeckPdfDocument = ({
+  deck,
+  slideInputs,
+}: {
+  deck: Deck;
+  slideInputs?: SlideInputs;
+}) => (
   <Document
     title={deck.meta.title}
     author={deck.meta.organisation_name}
@@ -335,7 +428,7 @@ const DeckPdfDocument = ({ deck }: { deck: Deck }) => (
 
     {/* Content slides */}
     {deck.slides.map((slide) => (
-      <ContentSlide key={slide.index} slide={slide} deck={deck} />
+      <ContentSlide key={slide.index} slide={slide} deck={deck} slideInputs={slideInputs} />
     ))}
   </Document>
 );
@@ -343,8 +436,11 @@ const DeckPdfDocument = ({ deck }: { deck: Deck }) => (
 /**
  * Generate PDF buffer from a Deck
  */
-export const generateDeckPdf = async (deck: Deck): Promise<Buffer> => {
-  const buffer = await renderToBuffer(<DeckPdfDocument deck={deck} />);
+export const generateDeckPdf = async (
+  deck: Deck,
+  slideInputs?: SlideInputs
+): Promise<Buffer> => {
+  const buffer = await renderToBuffer(<DeckPdfDocument deck={deck} slideInputs={slideInputs} />);
   return Buffer.from(buffer);
 };
 

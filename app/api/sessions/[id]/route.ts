@@ -73,6 +73,8 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
       deck,
       // Lead capture status for PDF download gating
       lead_captured: leadCaptured,
+      // User verbatim inputs per slide (for narrative paragraphs)
+      slide_inputs: session.slide_inputs ?? {},
     });
   } catch (error) {
     console.error('Error getting session:', error);

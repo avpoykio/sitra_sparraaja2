@@ -32,6 +32,14 @@ export const getSupabase = (): SupabaseClient => {
 // SESSION TYPE (matches DB schema)
 // ============================================================================
 
+// Slide input entry shape (user verbatim text per slide)
+export interface SlideInputEntry {
+  text: string;
+  updated_at: string;
+}
+
+export type SlideInputs = Record<string, SlideInputEntry>;
+
 export interface DeckSession {
   id: string;
   created_at: string;
@@ -49,6 +57,7 @@ export interface DeckSession {
   last_question: string;
   last_validation: unknown | null; // JSONB
   slide_states?: unknown | null; // JSONB (non-linear navigation)
+  slide_inputs?: SlideInputs | null; // JSONB: user verbatim text per slide for narrative paragraphs
   // Lead capture fields (required for PDF download)
   contact_name?: string | null;
   contact_email?: string | null;
@@ -107,6 +116,10 @@ export const getSessionById = async (id: string): Promise<DeckSession | null> =>
     throw new Error(`Failed to get session: ${error.message}`);
   }
 
+  // #region agent log
+  fetch('http://127.0.0.1:7243/ingest/94d7f813-b3f8-4b5c-9250-bd2fa9d7fd09',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'supabase.ts:getSessionById:result',message:'Session fetched - checking columns',data:{sessionId:id,hasSlideInputsField:'slide_inputs' in (session || {}),sessionKeys:Object.keys(session || {})},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'H1-H4'})}).catch(()=>{});
+  // #endregion
+
   return session as DeckSession;
 };
 
@@ -116,6 +129,10 @@ export const updateSession = async (
 ): Promise<DeckSession> => {
   const supabase = getSupabase();
 
+  // #region agent log
+  fetch('http://127.0.0.1:7243/ingest/94d7f813-b3f8-4b5c-9250-bd2fa9d7fd09',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'supabase.ts:updateSession:entry',message:'updateSession called',data:{sessionId:id,updateKeys:Object.keys(updates),hasSlideInputs:'slide_inputs' in updates},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'H1'})}).catch(()=>{});
+  // #endregion
+
   const { data: session, error } = await supabase
     .from('deck_sessions')
     .update(updates)
@@ -124,8 +141,15 @@ export const updateSession = async (
     .single();
 
   if (error) {
+    // #region agent log
+    fetch('http://127.0.0.1:7243/ingest/94d7f813-b3f8-4b5c-9250-bd2fa9d7fd09',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'supabase.ts:updateSession:error',message:'Supabase update error',data:{errorCode:error.code,errorMessage:error.message,errorDetails:error.details,errorHint:error.hint,updateKeys:Object.keys(updates)},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'H1-H2-H3'})}).catch(()=>{});
+    // #endregion
     throw new Error(`Failed to update session: ${error.message}`);
   }
+
+  // #region agent log
+  fetch('http://127.0.0.1:7243/ingest/94d7f813-b3f8-4b5c-9250-bd2fa9d7fd09',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'supabase.ts:updateSession:success',message:'updateSession succeeded',data:{sessionId:id},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'H1'})}).catch(()=>{});
+  // #endregion
 
   return session as DeckSession;
 };
