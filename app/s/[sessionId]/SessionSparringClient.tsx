@@ -21,6 +21,7 @@ import type { SessionState, ProcessInfo, ChecklistItem, SlideTitle } from './typ
 import {
   LoadingSpinner,
   SlideNavigation,
+  SectionNavigation,
   QuestionAnswerForm,
   CurrentSlidePreview,
   DoneView,
@@ -73,9 +74,8 @@ const CHECKLIST_MAPPINGS: Record<number, ChecklistItem[]> = {
   ],
   8: [
     { label: SLIDE_MINIMUM_CHECKLISTS[8][0], missingCodes: ['PLAN_0_30_MISSING'] },
-    { label: SLIDE_MINIMUM_CHECKLISTS[8][1], missingCodes: ['PLAN_31_60_MISSING'] },
-    { label: SLIDE_MINIMUM_CHECKLISTS[8][2], missingCodes: ['PLAN_61_90_MISSING'] },
-    { label: SLIDE_MINIMUM_CHECKLISTS[8][3], missingCodes: ['OWNER_MISSING'] },
+    { label: SLIDE_MINIMUM_CHECKLISTS[8][1], missingCodes: ['PLAN_30_90_MISSING'] },
+    { label: SLIDE_MINIMUM_CHECKLISTS[8][2], missingCodes: ['OWNER_MISSING'] },
   ],
   9: [
     { label: SLIDE_MINIMUM_CHECKLISTS[9][0], missingCodes: ['SCALING_LOGIC_MISSING'] },
@@ -535,6 +535,15 @@ const SessionSparringClient = ({
                   showSlideComplete={lastStatus === 'advanced'}
                 />
               </div>
+
+              {/* Section Navigation (Previous / Next) */}
+              <SectionNavigation
+                currentSlideIndex={session.slide_index}
+                totalSlides={10}
+                onNavigate={handleNavigateToSlide}
+                disabled={isSubmitting || isNavigating}
+                lang={lang}
+              />
             </div>
 
             {/* Desktop: Floating Sidebar Column */}

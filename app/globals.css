@@ -121,6 +121,38 @@ body {
 .stagger-4 { animation-delay: 0.2s; }
 .stagger-5 { animation-delay: 0.25s; }
 
+/* Character stagger animation for loading overlay */
+@keyframes char-in {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-char-in {
+  animation: char-in 0.4s ease-out;
+}
+
+/* Slow ping animation for loader ring */
+@keyframes ping-slow {
+  0% {
+    transform: scale(1);
+    opacity: 0.3;
+  }
+  75%, 100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+.animate-ping-slow {
+  animation: ping-slow 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
 /* Smooth content transitions */
 .content-transition {
   transition: opacity 0.2s ease-in-out, transform 0.2s ease-in-out;

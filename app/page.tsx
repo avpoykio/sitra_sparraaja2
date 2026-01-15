@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { type Language, LANGUAGES, UI_TEXTS } from '@/lib/constants';
 import ScrollMorphHero from '@/components/ui/scroll-morph-hero';
+import GeneratingOverlay from '@/components/ui/GeneratingOverlay';
 
 export const dynamic = 'force-static';
 
@@ -293,6 +294,9 @@ const HomePage = () => {
 
   return (
     <main className="min-h-screen bg-sitra-white">
+      {/* Generating Overlay - shown during initial deck creation */}
+      <GeneratingOverlay isVisible={isLoading} lang={lang} />
+
       {/* Language Selector - Fixed top right */}
       <div className="fixed top-4 right-4 z-50">
         <select

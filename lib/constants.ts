@@ -9,7 +9,7 @@ export const FIXED_SLIDE_TITLES = [
   'Solution as a Concept',
   'Impact Chain',
   'Rough Numbers',
-  'Delivery: 90-Day Plan',
+  'Implementation Plan',
   'Scaling & Reuse',
   'Risks, Open Questions & Ask',
 ] as const;
@@ -24,7 +24,7 @@ export const SLIDE_TITLES_BY_LANGUAGE = {
     'Ratkaisu käsitteenä',
     'Vaikutusketju',
     'Karkeat luvut',
-    'Toteutus: 90 päivän suunnitelma',
+    'Toteutussuunnitelma',
     'Skaalaus & uudelleenkäyttö',
     'Riskit, avoimet kysymykset & pyyntö',
   ],
@@ -36,7 +36,7 @@ export const SLIDE_TITLES_BY_LANGUAGE = {
     'Lösning som koncept',
     'Påverkanskedja',
     'Grova siffror',
-    'Leverans: 90-dagars plan',
+    'Genomförandeplan',
     'Skalning & återanvändning',
     'Risker, öppna frågor & önskemål',
   ],
@@ -88,9 +88,8 @@ export const SLIDE_MINIMUM_CHECKLISTS: Record<number, string[]> = {
     'Top 3 assumptions listed',
   ],
   8: [
-    '0–30 day plan described',
-    '31–60 day plan described',
-    '61–90 day plan described',
+    '0–30 day plan described (early results/signals)',
+    '30–90 day implementation plan described (validation evidence for next funding phase)',
     'Owner/roles mentioned',
   ],
   9: [
@@ -128,7 +127,12 @@ export const KEY_SLIDES_FOR_NARRATIVE = [1, 2, 5, 6, 7, 8, 10] as const;
 // ============================================================================
 export const UI_TEXTS = {
   fi: {
-    writeInOwnWords: 'Kirjoita omin sanoin (3–8 riviä)',
+    writeInOwnWords: 'Kirjoita omin sanoin',
+    minCharacters: 100,
+    maxCharacters: 500,
+    characterCount: 'merkkiä',
+    tooShort: 'Vähintään 100 merkkiä',
+    tooLong: 'Enintään 500 merkkiä',
     submit: 'Lähetä',
     loading: 'Ladataan...',
     revisePrompt: 'Paranna vastaustasi alla olevien ohjeiden mukaan:',
@@ -221,9 +225,18 @@ export const UI_TEXTS = {
         copy: 'Lopputuloksena tiivis pitch deck itse hakemuksen valmisteluun: hyödyt, kustannukset, oletukset, suunnitelma ja selkeä seuraava pyyntö.',
       },
     },
+    // Generating loader
+    generatingLoader: {
+      prefix: 'Luodaan esityksen runkoa:',
+    },
   },
   sv: {
-    writeInOwnWords: 'Skriv med egna ord (3–8 rader)',
+    writeInOwnWords: 'Skriv med egna ord',
+    minCharacters: 100,
+    maxCharacters: 500,
+    characterCount: 'tecken',
+    tooShort: 'Minst 100 tecken',
+    tooLong: 'Högst 500 tecken',
     submit: 'Skicka',
     loading: 'Laddar...',
     revisePrompt: 'Förbättra ditt svar enligt instruktionerna nedan:',
@@ -316,6 +329,10 @@ export const UI_TEXTS = {
         copy: 'Slutresultatet är en kompakt pitch deck för att förbereda själva ansökan: fördelar, kostnader, antaganden, plan och en tydlig nästa begäran.',
       },
     },
+    // Generating loader
+    generatingLoader: {
+      prefix: 'Skapar presentationsramverk:',
+    },
   },
 } as const;
 
@@ -350,6 +367,7 @@ export const MISSING_CODE_LABELS = {
     COSTS_MISSING: 'kustannukset puuttuvat',
     ASSUMPTIONS_MISSING: 'oletukset puuttuvat',
     PLAN_0_30_MISSING: '0–30 päivän suunnitelma puuttuu',
+    PLAN_30_90_MISSING: '30–90 päivän toteutussuunnitelma puuttuu',
     PLAN_31_60_MISSING: '31–60 päivän suunnitelma puuttuu',
     PLAN_61_90_MISSING: '61–90 päivän suunnitelma puuttuu',
     SCALING_LOGIC_MISSING: 'skaalauslogiikka puuttuu',
@@ -384,6 +402,7 @@ export const MISSING_CODE_LABELS = {
     COSTS_MISSING: 'kostnader saknas',
     ASSUMPTIONS_MISSING: 'antaganden saknas',
     PLAN_0_30_MISSING: '0–30 dagars plan saknas',
+    PLAN_30_90_MISSING: '30–90 dagars genomförandeplan saknas',
     PLAN_31_60_MISSING: '31–60 dagars plan saknas',
     PLAN_61_90_MISSING: '61–90 dagars plan saknas',
     SCALING_LOGIC_MISSING: 'skalningslogik saknas',

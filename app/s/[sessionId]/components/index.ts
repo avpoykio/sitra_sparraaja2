@@ -1,6 +1,7 @@
 export { default as LoadingSpinner } from './LoadingSpinner';
 export { default as ValidationPanel } from './ValidationPanel';
 export { default as SlideNavigation } from './SlideNavigation';
+export { default as SectionNavigation } from './SectionNavigation';
 export { default as ProcessInfoPanel } from './ProcessInfoPanel';
 export { default as QuestionAnswerForm } from './QuestionAnswerForm';
 export { default as CurrentSlidePreview } from './CurrentSlidePreview';
