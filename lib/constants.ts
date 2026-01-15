@@ -191,6 +191,8 @@ export const UI_TEXTS = {
     aiStepAsk: 'Seuraava kysymys',
     aiBefore: 'Ennen',
     aiAfter: 'Jälkeen',
+    currentContent: 'Nykyinen sisältö',
+    bulletsLabel: 'Pääkohdat',
     // Narrative paragraphs (done state)
     narrativeLabel: 'Kuvaus omin sanoin',
     // Validation panel
@@ -200,6 +202,7 @@ export const UI_TEXTS = {
     gradeExcellent: 'Erinomainen',
     gradeGood: 'Hyvä',
     gradeSatisfactory: 'Riittävä',
+    gradePoor: 'Puutteellinen',
     // Landing hero
     landingHero: {
       headline: 'Kirkasta ideasi IdeaSparraajalla',
@@ -295,6 +298,8 @@ export const UI_TEXTS = {
     aiStepAsk: 'Nästa fråga',
     aiBefore: 'Före',
     aiAfter: 'Efter',
+    currentContent: 'Nuvarande innehåll',
+    bulletsLabel: 'Punkter',
     // Narrative paragraphs (done state)
     narrativeLabel: 'Beskrivning med egna ord',
     // Validation panel
@@ -304,6 +309,7 @@ export const UI_TEXTS = {
     gradeExcellent: 'Utmärkt',
     gradeGood: 'Bra',
     gradeSatisfactory: 'Tillräcklig',
+    gradePoor: 'Dålig',
     // Landing hero
     landingHero: {
       headline: 'Förtydliga din idé med IdeaSparraaja',

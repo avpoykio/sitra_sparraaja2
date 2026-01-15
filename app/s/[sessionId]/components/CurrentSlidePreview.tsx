@@ -13,7 +13,7 @@ const CurrentSlidePreview = ({ slide, lang }: CurrentSlidePreviewProps) => {
     <div className="animate-fade-in stagger-2 opacity-0">
       <div className="bg-sitra-white border border-sitra-gray-200 rounded-card p-5">
         <h3 className="text-small font-medium text-sitra-gray-500 mb-3 uppercase tracking-wide">
-          {lang === 'fi' ? 'Nykyinen sisältö' : 'Nuvarande innehåll'}
+          {t.currentContent}
         </h3>
         <div className="space-y-3 text-small">
           <p className="text-sitra-gray-700">
@@ -21,7 +21,7 @@ const CurrentSlidePreview = ({ slide, lang }: CurrentSlidePreviewProps) => {
             {slide.core}
           </p>
           <div>
-            <span className="font-medium text-sitra-gray-500">Bullets:</span>
+            <span className="font-medium text-sitra-gray-500">{t.bulletsLabel}:</span>
             <ul className="list-disc list-inside text-sitra-gray-700 mt-1 ml-1">
               {slide.bullets.map((bullet, idx) => (
                 <li key={idx}>{bullet}</li>

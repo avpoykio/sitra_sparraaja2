@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { UI_TEXTS, MISSING_CODE_LABELS } from '@/lib/constants';
 import type {
+  Slide,
   ValidationResult,
   ProcessInfo,
   ChecklistItem,
@@ -15,6 +16,7 @@ interface AISidebarPanelProps {
   processInfo: ProcessInfo | null;
   currentChecklist: ChecklistItem[];
   missingCodes: MissingCode[];
+  currentSlide: Slide;
   lang: Language;
   showSlideComplete?: boolean;
 }
@@ -24,20 +26,29 @@ const AISidebarPanel = ({
   processInfo,
   currentChecklist,
   missingCodes,
+  currentSlide,
   lang,
   showSlideComplete = false,
 }: AISidebarPanelProps) => {
   const t = UI_TEXTS[lang];
   const missingLabels = MISSING_CODE_LABELS[lang];
   const [isProcessExpanded, setIsProcessExpanded] = useState(false);
+  const [isCurrentContentExpanded, setIsCurrentContentExpanded] = useState(false);
 
-  // If no data to show, don't render
-  if (!validation && !processInfo) {
+  // If absolutely no data to show, don't render
+  if (!validation && !processInfo && !currentSlide) {
     return null;
   }
 
-  const getGradeLabel = (grade: ValidationResult['grade']): string => {
+  type AISidebarGrade = ValidationResult['grade'] | 'Poor';
+
+  const effectiveGrade: AISidebarGrade =
+    validation && !validation.passes_minimum ? 'Poor' : validation?.grade ?? 'Satisfactory';
+
+  const getGradeLabel = (grade: AISidebarGrade): string => {
     switch (grade) {
+      case 'Poor':
+        return t.gradePoor;
       case 'Excellent':
         return t.gradeExcellent;
       case 'Good':
@@ -49,8 +60,10 @@ const AISidebarPanel = ({
     }
   };
 
-  const getGradeColor = (grade: ValidationResult['grade']): string => {
+  const getGradeColor = (grade: AISidebarGrade): string => {
     switch (grade) {
+      case 'Poor':
+        return 'bg-red-100 text-red-900';
       case 'Excellent':
         return 'bg-sitra-sage text-sitra-gray-800';
       case 'Good':
@@ -62,8 +75,10 @@ const AISidebarPanel = ({
     }
   };
 
-  const getStatusDotColor = (grade: ValidationResult['grade']): string => {
+  const getStatusDotColor = (grade: AISidebarGrade): string => {
     switch (grade) {
+      case 'Poor':
+        return 'bg-red-500';
       case 'Excellent':
         return 'bg-emerald-500';
       case 'Good':
@@ -84,6 +99,10 @@ const AISidebarPanel = ({
 
   const handleToggleProcess = () => {
     setIsProcessExpanded((prev) => !prev);
+  };
+
+  const handleToggleCurrentContent = () => {
+    setIsCurrentContentExpanded((prev) => !prev);
   };
 
   return (
@@ -125,16 +144,16 @@ const AISidebarPanel = ({
               )}
               <span
                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-small font-medium ${getGradeColor(
-                  validation.grade
+                  effectiveGrade
                 )}`}
               >
                 <span
                   className={`w-2 h-2 rounded-full ${getStatusDotColor(
-                    validation.grade
-                  )} ${validation.grade === 'Excellent' ? 'animate-pulse-slow' : ''}`}
+                    effectiveGrade
+                  )} ${effectiveGrade === 'Excellent' ? 'animate-pulse-slow' : ''}`}
                   aria-hidden="true"
                 />
-                {getGradeLabel(validation.grade)}
+                {getGradeLabel(effectiveGrade)}
               </span>
             </div>
           )}
@@ -327,6 +346,108 @@ const AISidebarPanel = ({
                   <p className="text-caption text-sitra-gray-600 leading-relaxed">
                     {processInfo.rationale}
                   </p>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Current Slide Content - Collapsible */}
+        {currentSlide && (
+          <div className="pt-3 border-t border-sitra-gray-100">
+            <button
+              type="button"
+              onClick={handleToggleCurrentContent}
+              className="flex items-center justify-between w-full text-left text-small font-medium text-sitra-gray-600 hover:text-sitra-gray-800 transition-colors"
+              aria-expanded={isCurrentContentExpanded}
+              aria-controls="ai-sidebar-current-content"
+            >
+              <span className="flex items-center gap-2">
+                <svg
+                  className="w-4 h-4 text-sitra-gray-400"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M9 12h6m-6 4h6m-7 4h8a2 2 0 002-2V6a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"
+                  />
+                </svg>
+                {t.currentContent}
+              </span>
+              <svg
+                className={`w-4 h-4 text-sitra-gray-400 transition-transform ${
+                  isCurrentContentExpanded ? 'rotate-180' : ''
+                }`}
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M19 9l-7 7-7-7"
+                />
+              </svg>
+            </button>
+
+            {isCurrentContentExpanded && (
+              <div
+                id="ai-sidebar-current-content"
+                className="mt-4 animate-fade-in rounded-xl border border-sitra-gray-200 bg-sitra-gray-50 p-4"
+              >
+                <div className="space-y-3 text-small">
+                  <p className="text-sitra-gray-700">
+                    <span className="font-medium text-sitra-gray-500">{t.core}:</span>{' '}
+                    {currentSlide.core}
+                  </p>
+
+                  <div>
+                    <span className="font-medium text-sitra-gray-500">{t.bulletsLabel}:</span>
+                    <ul className="list-disc list-inside text-sitra-gray-700 mt-1 ml-1 space-y-0.5">
+                      {currentSlide.bullets.map((bullet, idx) => (
+                        <li key={idx}>{bullet}</li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <p className="text-sitra-gray-700">
+                      <span className="font-medium text-sitra-gray-500">{t.keyMetric}:</span>{' '}
+                      {currentSlide.metric.name}
+                    </p>
+                    <div className="grid grid-cols-2 gap-2 text-caption">
+                      <div className="rounded-lg border border-sitra-gray-200 bg-white px-2.5 py-1.5">
+                        <span className="text-sitra-gray-500 font-medium">{t.baseline}:</span>{' '}
+                        <span className="text-sitra-gray-700">{currentSlide.metric.baseline}</span>
+                      </div>
+                      <div className="rounded-lg border border-sitra-gray-200 bg-white px-2.5 py-1.5">
+                        <span className="text-sitra-gray-500 font-medium">{t.target}:</span>{' '}
+                        <span className="text-sitra-gray-700">{currentSlide.metric.target}</span>
+                      </div>
+                      <div className="rounded-lg border border-sitra-gray-200 bg-white px-2.5 py-1.5">
+                        <span className="text-sitra-gray-500 font-medium">{t.timeHorizon}:</span>{' '}
+                        <span className="text-sitra-gray-700">{currentSlide.metric.time_horizon}</span>
+                      </div>
+                      <div className="rounded-lg border border-sitra-gray-200 bg-white px-2.5 py-1.5">
+                        <span className="text-sitra-gray-500 font-medium">{t.confidence}:</span>{' '}
+                        <span className="text-sitra-gray-700">{currentSlide.metric.confidence}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {currentSlide.notes && (
+                    <p className="text-sitra-gray-700">
+                      <span className="font-medium text-sitra-gray-500">{t.notes}:</span>{' '}
+                      {currentSlide.notes}
+                    </p>
+                  )}
                 </div>
               </div>
             )}

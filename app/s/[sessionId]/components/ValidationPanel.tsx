@@ -15,8 +15,16 @@ const ValidationPanel = ({
   const t = UI_TEXTS[lang];
   const missingLabels = MISSING_CODE_LABELS[lang];
 
-  const getGradeLabel = (grade: ValidationResult['grade']): string => {
+  type ValidationPanelGrade = ValidationResult['grade'] | 'Poor';
+
+  const effectiveGrade: ValidationPanelGrade = validation.passes_minimum
+    ? validation.grade
+    : 'Poor';
+
+  const getGradeLabel = (grade: ValidationPanelGrade): string => {
     switch (grade) {
+      case 'Poor':
+        return t.gradePoor;
       case 'Excellent':
         return t.gradeExcellent;
       case 'Good':
@@ -28,8 +36,10 @@ const ValidationPanel = ({
     }
   };
 
-  const getGradeColor = (grade: ValidationResult['grade']): string => {
+  const getGradeColor = (grade: ValidationPanelGrade): string => {
     switch (grade) {
+      case 'Poor':
+        return 'bg-red-100 text-red-900';
       case 'Excellent':
         return 'bg-sitra-sage text-sitra-gray-800';
       case 'Good':
@@ -41,8 +51,10 @@ const ValidationPanel = ({
     }
   };
 
-  const getStatusDotColor = (grade: ValidationResult['grade']): string => {
+  const getStatusDotColor = (grade: ValidationPanelGrade): string => {
     switch (grade) {
+      case 'Poor':
+        return 'bg-red-500';
       case 'Excellent':
         return 'bg-emerald-500';
       case 'Good':
@@ -80,16 +92,16 @@ const ValidationPanel = ({
           )}
           <span
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-small font-medium ${getGradeColor(
-              validation.grade
+              effectiveGrade
             )}`}
           >
             <span
               className={`w-2 h-2 rounded-full ${getStatusDotColor(
-                validation.grade
-              )} ${validation.grade === 'Excellent' ? 'animate-pulse-slow' : ''}`}
+                effectiveGrade
+              )} ${effectiveGrade === 'Excellent' ? 'animate-pulse-slow' : ''}`}
               aria-hidden="true"
             />
-            {getGradeLabel(validation.grade)}
+            {getGradeLabel(effectiveGrade)}
           </span>
         </div>
       </div>

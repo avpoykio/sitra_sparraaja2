@@ -4,6 +4,8 @@ import {
   useState,
   useEffect,
   useCallback,
+  useMemo,
+  useRef,
   type FormEvent,
   type ChangeEvent,
 } from 'react';
@@ -23,7 +25,6 @@ import {
   SlideNavigation,
   SectionNavigation,
   QuestionAnswerForm,
-  CurrentSlidePreview,
   DoneView,
   AISidebarPanel,
 } from './components';
@@ -113,6 +114,7 @@ const SessionSparringClient = ({
   const [token, setToken] = useState<string | null>(initialToken || null);
   const [session, setSession] = useState<SessionState | null>(null);
   const [answer, setAnswer] = useState('');
+  const slideAnswersRef = useRef<Record<number, string>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [isNavigating, setIsNavigating] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -126,6 +128,52 @@ const SessionSparringClient = ({
   const [isDownloading, setIsDownloading] = useState(false);
 
   const t = UI_TEXTS[lang];
+  const slideAnswersStorageKey = useMemo(() => `session_slide_answers_${sessionId}`, [sessionId]);
+
+  const persistSlideAnswersToStorage = useCallback(() => {
+    try {
+      localStorage.setItem(slideAnswersStorageKey, JSON.stringify(slideAnswersRef.current));
+    } catch {
+      // Ignore storage errors (private mode / quota)
+    }
+  }, [slideAnswersStorageKey]);
+
+  const loadSlideAnswersFromStorage = useCallback(() => {
+    try {
+      const raw = localStorage.getItem(slideAnswersStorageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+
+      const next: Record<number, string> = {};
+      for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+        const numericKey = Number(key);
+        if (!Number.isFinite(numericKey)) continue;
+        if (typeof value !== 'string') continue;
+        next[numericKey] = value;
+      }
+
+      slideAnswersRef.current = next;
+    } catch {
+      // Ignore malformed storage
+    }
+  }, [slideAnswersStorageKey]);
+
+  const saveDraftForSlide = useCallback(
+    (slideIndex: number, nextDraft: string) => {
+      if (!Number.isFinite(slideIndex)) return;
+      slideAnswersRef.current = {
+        ...slideAnswersRef.current,
+        [slideIndex]: nextDraft,
+      };
+      persistSlideAnswersToStorage();
+    },
+    [persistSlideAnswersToStorage]
+  );
+
+  const getDraftForSlide = useCallback((slideIndex: number): string => {
+    return slideAnswersRef.current[slideIndex] ?? '';
+  }, []);
 
   // ========================================================================
   // TOKEN MANAGEMENT
@@ -144,6 +192,11 @@ const SessionSparringClient = ({
       }
     }
   }, [sessionId, initialToken]);
+
+  // Load any persisted drafts (per slide) on mount / session change
+  useEffect(() => {
+    loadSlideAnswersFromStorage();
+  }, [loadSlideAnswersFromStorage]);
 
   // ========================================================================
   // SESSION FETCHING
@@ -186,6 +239,12 @@ const SessionSparringClient = ({
       fetchSession();
     }
   }, [token, fetchSession]);
+
+  // Restore the draft when slide changes (navigation, load, save/advance)
+  useEffect(() => {
+    if (!session) return;
+    setAnswer(getDraftForSlide(session.slide_index));
+  }, [session?.slide_index, getDraftForSlide, session]);
 
   // ========================================================================
   // NAVIGATION HANDLER
@@ -232,7 +291,7 @@ const SessionSparringClient = ({
               }
             : null
         );
-        setAnswer('');
+        setAnswer(getDraftForSlide(slideIndex));
         setProcessInfo(null);
         setLastStatus(null);
       } catch (err) {
@@ -303,7 +362,7 @@ const SessionSparringClient = ({
               }
             : null
         );
-        setAnswer('');
+        setAnswer(getDraftForSlide(data.slide_index));
       } else if (data.status === 'done') {
         setSession((prev) =>
           prev
@@ -315,7 +374,6 @@ const SessionSparringClient = ({
               }
             : null
         );
-        setAnswer('');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
@@ -325,7 +383,10 @@ const SessionSparringClient = ({
   };
 
   const handleAnswerChange = (e: ChangeEvent<HTMLTextAreaElement>) => {
-    setAnswer(e.target.value);
+    const nextValue = e.target.value;
+    setAnswer(nextValue);
+    if (!session) return;
+    saveDraftForSlide(session.slide_index, nextValue);
   };
 
   // ========================================================================
@@ -521,9 +582,6 @@ const SessionSparringClient = ({
                 lang={lang}
               />
 
-              {/* Current Slide Preview */}
-              <CurrentSlidePreview slide={session.current_slide} lang={lang} />
-
               {/* Mobile: AI Sidebar appears below content */}
               <div className="lg:hidden">
                 <AISidebarPanel
@@ -531,6 +589,7 @@ const SessionSparringClient = ({
                   processInfo={processInfo}
                   currentChecklist={currentChecklist}
                   missingCodes={missingCodes}
+                  currentSlide={session.current_slide}
                   lang={lang}
                   showSlideComplete={lastStatus === 'advanced'}
                 />
@@ -554,6 +613,7 @@ const SessionSparringClient = ({
                   processInfo={processInfo}
                   currentChecklist={currentChecklist}
                   missingCodes={missingCodes}
+                  currentSlide={session.current_slide}
                   lang={lang}
                   showSlideComplete={lastStatus === 'advanced'}
                 />
