@@ -193,6 +193,7 @@ export const UI_TEXTS = {
     aiAfter: 'Jälkeen',
     currentContent: 'Nykyinen sisältö',
     bulletsLabel: 'Pääkohdat',
+    pleaseCondenseAnswer: 'Kiteytä vastausta',
     // Narrative paragraphs (done state)
     narrativeLabel: 'Kuvaus omin sanoin',
     // Validation panel
@@ -300,6 +301,7 @@ export const UI_TEXTS = {
     aiAfter: 'Efter',
     currentContent: 'Nuvarande innehåll',
     bulletsLabel: 'Punkter',
+    pleaseCondenseAnswer: 'Kondensera svaret',
     // Narrative paragraphs (done state)
     narrativeLabel: 'Beskrivning med egna ord',
     // Validation panel

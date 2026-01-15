@@ -33,7 +33,7 @@ const QuestionAnswerForm = ({
   const characterCount = answer.length;
   const isTooShort = characterCount < MIN_CHARACTERS;
   const isTooLong = characterCount > MAX_CHARACTERS;
-  const isValidLength = !isTooShort && !isTooLong;
+  const isValidLength = !isTooShort;
   
   // Auto-expand textarea as content grows
   useEffect(() => {
@@ -73,7 +73,6 @@ const QuestionAnswerForm = ({
               rows={8}
               required
               minLength={MIN_CHARACTERS}
-              maxLength={MAX_CHARACTERS}
               className="sitra-input resize-y min-h-[200px]"
               placeholder={t.writeInOwnWords}
               disabled={isSubmitting}
@@ -99,7 +98,7 @@ const QuestionAnswerForm = ({
                 <span className="text-sitra-rose">{t.tooShort}</span>
               )}
               {isTooLong && (
-                <span className="text-sitra-rose">{t.tooLong}</span>
+                <span className="text-sitra-rose">{t.pleaseCondenseAnswer}</span>
               )}
             </div>
 

@@ -257,6 +257,9 @@ const SessionSparringClient = ({
       // Don't navigate if already on this slide
       if (slideIndex === session.slide_index) return;
 
+      // Persist current draft before leaving the slide
+      saveDraftForSlide(session.slide_index, answer);
+
       setIsNavigating(true);
       setError(null);
 
@@ -302,7 +305,7 @@ const SessionSparringClient = ({
         setIsNavigating(false);
       }
     },
-    [lang, sessionId, token, session, fetchSession]
+    [answer, fetchSession, lang, saveDraftForSlide, session, sessionId, token]
   );
 
   // ========================================================================
@@ -312,6 +315,9 @@ const SessionSparringClient = ({
   const handleSubmitAnswer = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!token || !answer.trim() || !session) return;
+
+    // Persist current draft before submit (in case of quick navigation / refresh)
+    saveDraftForSlide(session.slide_index, answer);
 
     setIsSubmitting(true);
     setError(null);
