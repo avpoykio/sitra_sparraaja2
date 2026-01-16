@@ -37,7 +37,7 @@ Deployment will be done on the **chosen technologies and infrastructure by Adven
 
 ### 2) Custom domain deployment
 
-- Custom domain mapping and TLS.
+- Custom domain mapping and TLS. 
 - Environment variable validation and production runtime configuration.
 - Operational readiness checklist:
   - Health check endpoint verified (`/api/health`)
@@ -60,6 +60,29 @@ Reliability and safety improvements (server-side):
 - **Graceful degradation**:
   - Clear error messages and recovery paths
   - “Start new session” paths when session is invalid/legacy
+
+### 3b) PRO‑EU LLM model/provider exploration (e.g. Mistral)
+
+Objective: validate whether a **EU-aligned** LLM option (such as **Mistral**) can meet quality, cost, and compliance needs, and define a migration path if chosen.
+
+- **Candidates to evaluate** (examples; final list depends on Adventure Club’s stack choices):
+  - Mistral-hosted models and/or EU-region deployments
+  - OpenAI via EU-region hosting options (if applicable in the target infra)
+  - Other EU-first providers approved by Adventure Club
+- **Evaluation criteria**:
+  - **Data residency & sub-processors** (where data is processed/stored; ability to guarantee EU processing)
+  - **DPA availability** + security posture (SOC2/ISO etc. where relevant)
+  - **Structured outputs / JSON mode** parity (schema adherence is critical in this app)
+  - **Latency** and reliability (timeouts, rate limits, SLAs)
+  - **Cost** (per request and expected monthly spend)
+  - **Quality** on this specific task (deck generation, question quality, validation consistency)
+- **POC approach (time-boxed)**:
+  - Add a small abstraction in `lib/openai.ts` (or a new `lib/llm/` wrapper) to allow swapping providers via env flag
+  - Run a fixed set of prompt fixtures for slides 1–2 and validation (golden inputs)
+  - Compare outputs for: schema validity, language quality (fi/sv), and robustness
+- **Output**:
+  - Recommendation doc + chosen default model/provider
+  - Implementation notes for production rollout (including required env vars and vendor/legal steps)
 
 ### 4) UI/UX polishing
 
@@ -115,6 +138,7 @@ Reliability and safety improvements (server-side):
 - Add timeouts/retries and consistent error normalization.
 - Add safety guardrails around user input and response parsing.
 - Tighten cost controls and iteration limits.
+- Time-boxed PRO‑EU LLM exploration (Mistral etc.) and decision proposal.
 
 ### Day 4 — UI/UX polishing
 
