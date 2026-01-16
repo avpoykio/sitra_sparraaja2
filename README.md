@@ -182,6 +182,7 @@ See [DEPLOYMENT_STEPS.md](./DEPLOYMENT_STEPS.md) for production deployment guide
 ## Documentation
 
 - [HANDOVER.md](./HANDOVER.md) — Comprehensive developer handover guide
+- [NEXT_STEPS.md](./NEXT_STEPS.md) — Proposed next steps (5 man-day fixed budget plan)
 - [PERFORMANCE_OPTIMIZATION.md](./PERFORMANCE_OPTIMIZATION.md) — Performance optimization details
 - [DEPLOYMENT_STEPS.md](./DEPLOYMENT_STEPS.md) — Deployment instructions
 - [CHANGES_SUMMARY.md](./CHANGES_SUMMARY.md) — Recent changes summary
